@@ -237,22 +237,6 @@ def login_wirelesstag(
     _store(ctx, {"WIRELESSTAG_TOKEN": token, "WIRELESSTAG_TOKEN_ISSUED_AT": _now()})
 
 
-@login_app.command("google-places")
-def login_google_places(
-    fleet: FleetOpt = DEFAULT_FLEET,
-    device: DeviceOpt = None,
-    *,
-    all_devices: AllDevicesOpt = False,
-    dry_run: DryRunOpt = False,
-) -> None:
-    """Google Places key (EV charger tile): sets KIOSK_EV_GOOGLE_KEY on the browser service.
-
-    Create the key in Google Cloud and restrict it to the Places API (New).
-    """
-    ctx = _context(fleet, device, all_devices=all_devices, dry_run=dry_run)
-    _store(ctx, {"KIOSK_EV_GOOGLE_KEY": _ask_secret("Google Places API key")})
-
-
 def _where(loc: VarLocation) -> str:
     return f"{loc.scope}:{loc.service}" if loc.service is not None else loc.scope
 

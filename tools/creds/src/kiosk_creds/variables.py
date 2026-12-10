@@ -24,13 +24,6 @@ VARS: tuple[Var, ...] = (
     Var("PORSCHE_TOKEN_ISSUED_AT", "data", "porsche", secret=False, about="when `login porsche` last ran"),
     Var("MONIMOTO_TOKEN_ISSUED_AT", "data", "monimoto", secret=False, about="when `login monimoto` last ran"),
     Var("WIRELESSTAG_TOKEN_ISSUED_AT", "data", "wirelesstag", secret=False, about="when `login wirelesstag` last ran"),
-    Var(
-        "KIOSK_EV_GOOGLE_KEY",
-        "browser",
-        "google-places",
-        secret=True,
-        about="Google Places API key for the charger tile",
-    ),
 )
 
 BY_NAME = {v.name: v for v in VARS}

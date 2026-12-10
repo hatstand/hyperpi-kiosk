@@ -68,9 +68,9 @@ def test_set_device_service_var_creates_then_updates(api: Balena, fake: FakeBale
 
 
 def test_set_fleet_service_var(api: Balena, fake: FakeBalena) -> None:
-    api.set_var(Fleet(FLEET_ID, "gh_hatstand/hyperpi"), "browser", "KIOSK_EV_GOOGLE_KEY", "k")
+    api.set_var(Fleet(FLEET_ID, "gh_hatstand/hyperpi"), "browser", "KIOSK_SOMETHING", "k")
     assert fake.vars["service_environment_variable"] == [
-        {"id": 100, "service": 31, "name": "KIOSK_EV_GOOGLE_KEY", "value": "k"}
+        {"id": 100, "service": 31, "name": "KIOSK_SOMETHING", "value": "k"}
     ]
 
 
