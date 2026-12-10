@@ -26,16 +26,6 @@
   <div id="hero"></div>
   <div id="pair"></div>
 </div>
-<script>
-  // ?zone=hero shows a single zone; ?data=<url> points at another sidecar.
-  const q = new URLSearchParams(location.search);
-  const config = Object.assign({}, window.KIOSK_CONFIG || {});
-  if (q.get("data")) config.KIOSK_DATA_URL = q.get("data");
-  for (const zone of ["cap", "hero", "pair"]) {
-    const el = document.getElementById(zone);
-    if (q.get("zone") && q.get("zone") !== zone) { el.remove(); continue; }
-    KioskTiles.taycan.mount(el, { config, zone });
-  }
-</script>
+<script src="taycan.js"></script>
 </body>
 </html>
