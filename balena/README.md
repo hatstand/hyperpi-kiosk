@@ -212,9 +212,28 @@ Set these as balena device variables:
 - `KIOSK_EV_SITES`: JSON array, nearest first, of `{"name", "oevm", "evses"?, "minKw"?}`.
   `oevm` is the 16-hex-digit location key (the detail file's name). `evses` limits a site
   to particular EVSE uids, and `minKw` skips slower EVSEs (e.g. `50` for rapid only).
-- `KIOSK_EV_EVERY_S`: how often to check, default 900.
+  `oevm` can also be a list of keys, summed into one row, which suits a street's
+  lamp-post chargers.
+- `KIOSK_EV_EVERY_S`: how often to check, default 900. GitHub Pages caches the files for
+  10 minutes, so checking more often gains little.
 - `KIOSK_EV_OEVM_URL`: overrides the data folder (default
   `https://mcrdavid.github.io/OEVM/data`).
+
+For example, the chargers nearest the 153's Ellington Street stops (picked 2026-12-10
+from `locations.geojson`): the lamp posts within about 200 m, bp pulse's 50 kW pair on
+Sheringham Rd (160 m), Shell's 50 kW pair at Little Waitrose, Holloway Rd (540 m), and
+ESB's 50 kW chargers on Brewery Rd (870 m):
+
+```json
+[
+  {"name": "Ellington & Bride St", "oevm": ["b3d6cb38a5913672", "b615f97c4e39bc4e",
+    "eb9fe9eacf69d993", "5d9f472afdd65b0e", "4c663e7d6071b2c5", "cc98bc9e08096a7f",
+    "ac9e8dde71d595c1"]},
+  {"name": "Sheringham Rd bp", "oevm": "962d0f8aad653fde"},
+  {"name": "Holloway Rd Shell", "oevm": "0c1dc13e25542ea9"},
+  {"name": "Brewery Rd ESB", "oevm": "052fb8fab9941063", "minKw": 50}
+]
+```
 
 OEVM's `working` status (in service, availability not published) shows as a hollow
 light dot and doesn't count as free. Run `npm run build`, then open `www/chargers.html` in

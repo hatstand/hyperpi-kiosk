@@ -12,7 +12,9 @@
 //   KIOSK_EV_SITES  JSON array, nearest first. Each entry:
 //     {
 //       "name":  "Holloway Rd hub",       // label on screen
-//       "oevm":  "0123456789abcdef",      // OEVM location key: its detail file's name
+//       "oevm":  "0123456789abcdef",      // OEVM location key (its detail file's name),
+//                                         // or a list of keys shown as one row
+//                                         // (e.g. a street's lamp-post chargers)
 //       "evses": ["GB*XYZ*E1"],           // optional; EVSE uids to count; default all
 //       "minKw": 50                       // optional; skip slower EVSEs
 //     }
@@ -27,7 +29,8 @@ type EvState = "free" | "busy" | "down" | "unk";
 
 interface EvSite {
   name?: string;
-  oevm: string;
+  /** OEVM location keys, summed into one row. */
+  oevm: string[];
   evses?: string[];
   minKw?: number;
 }
@@ -46,7 +49,8 @@ interface EvSummary {
 
 interface KioskTileRegistry {
   chargers?: KioskTile & {
-    _summarise(site: EvSite, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary;
+    _summarise(site: EvSite, key: string, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary;
+    _parseSites(raw: string | undefined): EvSite[];
   };
 }
 
@@ -88,8 +92,11 @@ interface KioskTileRegistry {
     const sites: EvSite[] = [];
     for (const v of list as unknown[]) {
       if (!isObj(v)) continue;
-      const oevm = str(v["oevm"])?.toLowerCase();
-      if (!oevm || !/^[0-9a-f]{16}$/.test(oevm)) {
+      const raw = v["oevm"];
+      const oevm = (Array.isArray(raw) ? raw as unknown[] : [raw])
+        .map(k => str(k)?.toLowerCase())
+        .filter((k): k is string => k !== undefined && /^[0-9a-f]{16}$/.test(k));
+      if (!oevm.length) {
         console.warn("chargers: skipping a site without a 16-hex-digit oevm key", v);
         continue;
       }
@@ -118,11 +125,11 @@ interface KioskTileRegistry {
   // than the detail file and for the same operator, and EVSEs are matched by position
   // when the lists line up, else by a uid that's unique in both. An EVSE the refresh
   // doesn't list becomes unknown rather than keeping an older status.
-  function overlay(site: EvSite, detail: OevmDetail, live: OevmLiveShard | undefined): { evses: OevmEvse[]; at: number } {
+  function overlay(key: string, detail: OevmDetail, live: OevmLiveShard | undefined): { evses: OevmEvse[]; at: number } {
     const loc = detail.location;
     const evses = loc?.evses ?? [];
     const at = Date.parse(detail.fetched_at ?? "") || 0;
-    const entry = live?.schema_version === 1 && live.locations ? live.locations[site.oevm] : undefined;
+    const entry = live?.schema_version === 1 && live.locations ? live.locations[key] : undefined;
     const liveAt = Date.parse(entry?.fetched_at ?? "") || 0;
     const operator = loc?.provenance?.source_id;
     if (!entry || !Array.isArray(entry.evses) || detail.sent_copy || liveAt <= at) return { evses, at };
@@ -147,10 +154,11 @@ interface KioskTileRegistry {
     };
   }
 
-  function summarise(site: EvSite, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary {
+  // One location's chargers, after the site's filters.
+  function summarise(site: EvSite, key: string, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary {
     const out = empty();
     if (!detail?.location) return out;
-    const { evses, at } = overlay(site, detail, live);
+    const { evses, at } = overlay(key, detail, live);
     out.at = at;
     const wanted = site.evses && site.evses.length ? new Set(site.evses) : null;
     for (const e of evses) {
@@ -164,6 +172,18 @@ interface KioskTileRegistry {
       out.total++;
       if (kw > out.maxKw) out.maxKw = kw;
       out.evses.push(s);
+    }
+    return out;
+  }
+
+  // Sum a site's locations into one row; at is the oldest location's read time.
+  function merge(parts: readonly EvSummary[]): EvSummary {
+    const out = empty();
+    for (const r of parts) {
+      out.free += r.free; out.busy += r.busy; out.down += r.down; out.unk += r.unk; out.total += r.total;
+      out.maxKw = Math.max(out.maxKw, r.maxKw);
+      out.evses.push(...r.evses);
+      if (r.at && (!out.at || r.at < out.at)) out.at = r.at;
     }
     return out;
   }
@@ -259,16 +279,19 @@ interface KioskTileRegistry {
         return s;
       };
       await Promise.all(sites.map(async (s, i) => {
-        const k = s.oevm.slice(0, 2);
         try {
-          let d = details.get(s.oevm);
-          if (!d || Date.now() - d.got > DETAIL_MS) {
-            d = { got: Date.now(), detail: await getJson<OevmDetail>(`${base}/loc/${k}/${s.oevm}.json`) };
-            details.set(s.oevm, d);
-          }
-          p.results[i] = summarise(s, d.detail, await shard(k));
+          const parts = await Promise.all(s.oevm.map(async key => {
+            const k = key.slice(0, 2);
+            let d = details.get(key);
+            if (!d || Date.now() - d.got > DETAIL_MS) {
+              d = { got: Date.now(), detail: await getJson<OevmDetail>(`${base}/loc/${k}/${key}.json`) };
+              details.set(key, d);
+            }
+            return summarise(s, key, d.detail, await shard(k));
+          }));
+          p.results[i] = merge(parts);
         } catch (e) {
-          console.warn("chargers: fetch failed", s.name ?? s.oevm, e);   // keep the previous answer
+          console.warn("chargers: fetch failed", s.name ?? s.oevm.join(","), e);   // keep the previous answer
         }
       }));
       notify();
@@ -304,5 +327,5 @@ interface KioskTileRegistry {
     },
   };
 
-  (window.KioskTiles ??= {}).chargers = { ...tile, _summarise: summarise };
+  (window.KioskTiles ??= {}).chargers = { ...tile, _summarise: summarise, _parseSites: parseSites };
 })();
