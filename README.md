@@ -1,14 +1,27 @@
-# hyperpixel2r-touch
+# hyperpi-kiosk
 
-Touchscreen support for the **Pimoroni HyperPixel 2.1 Round** on current Raspberry Pi OS
-(KMS/Wayland), as a small userspace daemon written in Rust.
+A **Pimoroni HyperPixel 2.1 Round** on a Raspberry Pi Zero 2 W, working as a
+touchscreen on current kernels. The repo has two parts:
+
+- **`hyperpixel2r-touch`** (this crate, repo root): a userspace touchscreen driver for
+  the HyperPixel 2.1 Round, written in Rust. It works on Raspberry Pi OS (KMS/Wayland)
+  and in containers.
+- **[`balena/`](balena/)**: a balenaOS browser kiosk (Cog/WPE WebKit plus the touch
+  driver), with a fixed display overlay that stops the Zero 2 W hanging at boot on
+  balenaOS. It includes a script that builds a fully preloaded, flashable image.
+
+See [NOTES.md](NOTES.md) for the investigation behind both.
+
+---
+
+## Touch driver
 
 The display itself works out of the box with the kernel's `vc4-kms-dpi-hyperpixel2r`
 overlay, but **touch does not**: the overlay ships with its touch I2C bus disabled
 (see [pimoroni/hyperpixel2r#1](https://github.com/pimoroni/hyperpixel2r/issues/1)).
 This daemon fills that gap without any kernel changes.
 
-Tested on a Raspberry Pi Zero 2 W, Raspberry Pi OS Trixie (2026-12-09, arm64, kernel
+The driver was tested on a Raspberry Pi Zero 2 W, Raspberry Pi OS Trixie (2026-12-09, arm64, kernel
 6.18), labwc desktop.
 
 ## Why touch is broken upstream
@@ -78,7 +91,7 @@ ssh pi '
 ```
 
 Needs root, or access to `/dev/gpiomem`, `/dev/gpiochip0` and `/dev/uinput`. In a container
-(for example balena), pass those devices through.
+(for example balena), pass those devices through. See [`balena/`](balena/) for a working setup.
 
 ## Usage
 
@@ -103,6 +116,7 @@ left→right and y top→bottom, with the Pi's USB ports at the bottom right.
 - `src/i2c.rs`: bit-banged open-drain I2C on rppal `IoPin`s.
 - `deploy/hyperpixel2r-touch.service`: systemd unit.
 - `tools/`: reference tools from the investigation (see [NOTES.md](NOTES.md)).
+- `balena/`: the balenaOS kiosk (see [its README](balena/README.md)).
 
 ## License
 

@@ -1,0 +1,99 @@
+# balena kiosk
+
+balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.1 Round
+(480x480 DPI display plus FT5x06 capacitive touch).
+
+- **Fleet:** any balena fleet of device type `raspberrypi0-2w-64` (tested on balenaOS 9.3.3+rev1)
+- **Display:** stock `vc4-kms-v3d` + a fixed HyperPixel overlay (see below)
+- **Touch:** the userspace driver in the repo root ([`../src`](../src)), which publishes a uinput
+  touchscreen
+- **Browser:** [Cog](https://github.com/Igalia/cog) (WPE WebKit) on its DRM backend: no
+  compositor or X, and libinput for touch
+
+## Layout
+
+| Path | What |
+|---|---|
+| `docker-compose.yml` | `touch` and `browser` services (both privileged) |
+| `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
+| `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
+| `browser/test.html` | Default page: round dial, clock and touch-point visualiser |
+| `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
+| `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
+| `boot/` | `config.txt` and `cmdline.txt` baked into the image |
+| `make-image.sh` | Builds a complete flashable image |
+
+## Set up a fleet
+
+Create a `raspberrypi0-2w-64` fleet and set these fleet configuration variables. The
+`.dtbo` itself is installed by `make-image.sh` (see below).
+
+| Variable | Value |
+|---|---|
+| `BALENA_HOST_CONFIG_dtoverlay` | `"vc4-kms-v3d","vc4-kms-dpi-hyperpixel2r-ordered"` |
+| `BALENA_HOST_CONFIG_dtparam` | `"i2c_arm=off","spi=off","audio=on"` |
+| `BALENA_HOST_CONFIG_disable_fw_kms_setup` | `1` |
+| `BALENA_HOST_CONFIG_gpu_mem` | `16` |
+
+## Deploy a release
+
+```sh
+cd balena
+./build.sh                          # refresh touch/hyperpixel2r-touch
+balena push <org>/<fleet> --source .
+```
+
+Set `KIOSK_URL` (a fleet or device environment variable) to the dashboard URL. It
+defaults to the built-in test page. `COG_PLATFORM_PARAMS` passes `--platform-params`
+through to Cog.
+
+## Build a flashable image
+
+```sh
+FLEET=<org>/<fleet> WIFI_SSID=... WIFI_KEY=... ./make-image.sh hyperpi-kiosk.img
+sudo dd if=hyperpi-kiosk.img of=/dev/sdX bs=4M conv=fsync status=progress
+```
+
+The script needs no root. It:
+1. downloads balenaOS (cached in `~/.cache/hyperpi-kiosk`);
+2. configures the fleet and wifi;
+3. copies the overlay, `config.txt` and `cmdline.txt` onto the boot partition with mtools;
+4. adds the SSH key and hostname to `config.json`;
+5. preloads the fleet's latest release.
+
+Optional environment variables: `OS_VERSION`, `RELEASE`, `SSH_PUBKEY`,
+`HOSTNAME_OVERRIDE`, `CACHE`. The resulting image contains the wifi password, so don't
+commit or share it (`*.img` is git-ignored).
+
+## Things that were non-obvious
+
+### Boot hang with the stock overlay
+
+On balenaOS, vc4 is **built in**, so it binds at about 1 s. The panel driver
+(`panel-sitronix-st7701`, over `spi-gpio`) is a module from the rootfs. The upstream
+`vc4-kms-dpi-hyperpixel2r` overlay links DPI and the panel in both directions, so
+fw_devlink sees a cycle and drops the ordering. vc4 then binds DPI with no panel, and the
+Zero 2 W hangs hard with no logs.
+
+`overlay/vc4-kms-dpi-hyperpixel2r-ordered` keeps only the DPI→panel link. DPI then waits
+for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also drops the
+(disabled) kernel touch fragment.
+
+### Other notes
+
+- **`config.txt`:** balenaOS defaults turn on `dtparam=i2c_arm` and `spi`, which claim DPI
+  pins (GPIO 2/3, 7–11). Both are set off in the fleet config and `boot/config.txt`.
+- **HDMI:** Cog's DRM backend takes the first connected connector, so `cmdline.txt` disables
+  HDMI with `video=HDMI-A-1:d`.
+- **`/dev` in containers:** privileged balena containers get a snapshot of `/dev`. The
+  browser mounts devtmpfs so it sees the uinput touchscreen created later by `touch`. It
+  also runs its own udevd (with host networking) so libinput can classify the device.
+- **Libraries:** `cog` doesn't pull in `libgles2`; without it, the WebKit renderer crashes
+  in a loop.
+- **`balena preload`:** its Docker daemon refuses balenaOS's legacy BuildKit cache
+  metadata, so `make-image.sh` deletes `docker/buildkit/{metadata,snapshots}.db` from the
+  data partition first.
+- **Blanking:** the touch daemon shares GPIO 10/11 with the panel's SPI, so keep display
+  blanking backlight-only. The kiosk never DPMS-blanks.
+- **OS updates:** the custom `.dtbo` lives on the boot partition. After a balenaOS host OS
+  update, check it's still in `/mnt/boot/overlays`.

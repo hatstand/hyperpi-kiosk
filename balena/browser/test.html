@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=480, height=480, user-scalable=no">
+<title>HyperPixel kiosk test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+    font-family: "DejaVu Sans", sans-serif; color: #e8e8e8; touch-action: none; user-select: none; }
+  #dial { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #2a6;
+    box-sizing: border-box; }
+  #clock { position: absolute; top: 38%; width: 100%; text-align: center; font-size: 64px; }
+  #info { position: absolute; top: 58%; width: 100%; text-align: center; font-size: 18px; color: #9c9; }
+  .dot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
+    background: rgba(80, 200, 120, .6); border: 2px solid #8f8; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="dial"></div>
+<div id="clock"></div>
+<div id="info">touch me</div>
+<script>
+  const clock = document.getElementById("clock");
+  const info = document.getElementById("info");
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"}); };
+  tick(); setInterval(tick, 1000);
+
+  const dots = new Map();
+  function show(id, x, y) {
+    let d = dots.get(id);
+    if (!d) { d = document.createElement("div"); d.className = "dot"; document.body.appendChild(d); dots.set(id, d); }
+    d.style.left = x + "px"; d.style.top = y + "px";
+    info.textContent = `${Math.round(x)}, ${Math.round(y)} (${dots.size} touch${dots.size === 1 ? "" : "es"})`;
+  }
+  function hide(id) { const d = dots.get(id); if (d) { d.remove(); dots.delete(id); } }
+
+  // Pointer events cover touch and mouse.
+  addEventListener("pointerdown", e => show(e.pointerId, e.clientX, e.clientY));
+  addEventListener("pointermove", e => { if (dots.has(e.pointerId)) show(e.pointerId, e.clientX, e.clientY); });
+  addEventListener("pointerup", e => hide(e.pointerId));
+  addEventListener("pointercancel", e => hide(e.pointerId));
+</script>
+</body>
+</html>

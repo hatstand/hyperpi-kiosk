@@ -1,0 +1,11 @@
+disable_fw_kms_setup=1
+dtparam=i2c_arm=off
+dtparam=spi=off
+dtparam=audio=on
+gpu_mem=16
+avoid_warnings=1
+disable_overscan=1
+disable_splash=1
+enable_uart=0
+dtoverlay=vc4-kms-v3d
+dtoverlay=vc4-kms-dpi-hyperpixel2r-ordered
