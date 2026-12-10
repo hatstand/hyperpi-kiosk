@@ -154,5 +154,11 @@
     setInterval(() => void refreshClosures().then(render), CLOSURES_EVERY_MS);
     setInterval(() => { renderClock(); render(); }, 1000);
   }
+  // Warning chip (tiles/warnings.ts). It sits at the top until the Home page from the
+  // design system replaces this one; there it goes in the caption line.
+  const warningsEl = document.getElementById("warnings");
+  const warningsTile = window.KioskTiles?.["warnings"];
+  if (warningsEl && warningsTile) warningsTile.mount(warningsEl, { config: window.KIOSK_CONFIG ?? {}, zone: "caption" });
+
   void start();
 })();

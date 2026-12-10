@@ -16,7 +16,7 @@
   const URL = "http://127.0.0.1:8081/wirelesstag";
   const REFRESH_MS = 60_000;
   const STALE_AFTER_MS = 60 * 60_000; // tags report every 10 min by default
-  const LIMIT: Record<KioskZone, number> = { hero: 6, pair: 1, cap: 2 };
+  const LIMIT: Record<KioskZone, number> = { hero: 6, pair: 1, cap: 2, caption: 1 };
 
   const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ESCAPES[ch] ?? ch);
