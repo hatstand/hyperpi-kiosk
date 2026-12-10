@@ -1,4 +1,4 @@
-// Weather tile: current conditions and the next few hours from Open-Meteo
+// Weather tile (compiles to www/tiles/weather.js): current conditions and the next few hours from Open-Meteo
 // (free, no API key, sends Access-Control-Allow-Origin: *).
 //
 // Follows the shared tile contract: a classic script that registers
@@ -14,8 +14,18 @@
 //
 // Location: KIOSK_WEATHER_LAT / KIOSK_WEATHER_LON / KIOSK_WEATHER_PLACE
 // (balena env vars, passed through config.js). Defaults to central London.
-(function () {
-  "use strict";
+interface WeatherSettings { lat: number; lon: number; place: string }
+
+interface KioskTileRegistry {
+  weather?: KioskTile & { settings(cfg?: KioskConfig): WeatherSettings };
+}
+
+(() => {
+  type IconName = "sun" | "moon" | "partsun" | "partmoon" | "cloud" | "fog" | "rain" | "sleet" | "snow" | "storm";
+  /** [full label, one word, icon] */
+  type Description = readonly [string, string, IconName];
+  interface Hour { t: Date; temp: number | null; pop: number }
+  type ZoneRenderer = (c: WeatherSettings, data: OpenMeteoForecast | null, stale: Date | null) => string;
 
   const API = "https://api.open-meteo.com/v1/forecast";
   const REFRESH_MS = 10 * 60_000;
@@ -24,27 +34,27 @@
   const RAINY_POP = 50;       // % chance that counts as "rain" for the note
   const NOTE_LOOKAHEAD = 12;  // hours the rain note looks ahead
 
-  const DEFAULTS = { lat: 51.5074, lon: -0.1278, place: "London" };
+  const DEFAULTS: WeatherSettings = { lat: 51.5074, lon: -0.1278, place: "London" };
 
-  function settings(cfg) {
-    cfg = cfg || window.KIOSK_CONFIG || {};
-    const lat = parseFloat(cfg.KIOSK_WEATHER_LAT), lon = parseFloat(cfg.KIOSK_WEATHER_LON);
+  function settings(cfg: KioskConfig = window.KIOSK_CONFIG ?? {}): WeatherSettings {
+    const rawLat = cfg["KIOSK_WEATHER_LAT"], rawLon = cfg["KIOSK_WEATHER_LON"];
+    const lat = parseFloat(rawLat ?? ""), lon = parseFloat(rawLon ?? "");
     const ok = Number.isFinite(lat) && Number.isFinite(lon)
       && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-    if (!ok && (cfg.KIOSK_WEATHER_LAT || cfg.KIOSK_WEATHER_LON)) {
-      console.warn("weather: bad KIOSK_WEATHER_LAT/LON, using London", cfg.KIOSK_WEATHER_LAT, cfg.KIOSK_WEATHER_LON);
+    if (!ok && (rawLat || rawLon)) {
+      console.warn("weather: bad KIOSK_WEATHER_LAT/LON, using London", rawLat, rawLon);
     }
     return {
       lat: ok ? lat : DEFAULTS.lat,
       lon: ok ? lon : DEFAULTS.lon,
-      place: cfg.KIOSK_WEATHER_PLACE || (ok ? "" : DEFAULTS.place),
+      place: cfg["KIOSK_WEATHER_PLACE"] || (ok ? "" : DEFAULTS.place),
     };
   }
 
   // WMO weather interpretation codes -> [label, one word, icon].
-  function describe(code, isDay) {
-    const sun = isDay ? "sun" : "moon";
-    const part = isDay ? "partsun" : "partmoon";
+  function describe(code: number, isDay: boolean): Description {
+    const sun: IconName = isDay ? "sun" : "moon";
+    const part: IconName = isDay ? "partsun" : "partmoon";
     if (code === 0) return ["Clear", "Clear", sun];
     if (code === 1) return ["Mainly clear", "Clear", sun];
     if (code === 2) return ["Partly cloudy", "Cloudy", part];
@@ -71,7 +81,7 @@
   const CLOUD_UP = "M7 13a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 6a3.5 3.5 0 0 1 0 7z";
   const SMALL_CLOUD = "M9 20a3.5 3.5 0 0 1-.5-6.96A4.8 4.8 0 0 1 17.5 13.5a3.25 3.25 0 0 1 0 6.5z";
   const RAYS = "M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4";
-  const ICONS = {
+  const ICONS: Record<IconName, string> = {
     sun: `<circle cx="12" cy="12" r="4"/><path d="${RAYS}"/>`,
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     partsun: '<circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/>'
@@ -84,13 +94,15 @@
     snow: `<path d="${CLOUD}"/><circle cx="8.5" cy="20" r=".6"/><circle cx="12.5" cy="20" r=".6"/><circle cx="16.5" cy="20" r=".6"/>`,
     storm: `<path d="${CLOUD_UP}"/><path d="M13 13l-3 4h4l-3 4"/>`,
   };
-  const icon = (name, size, color, width) =>
+  const icon = (name: IconName, size: number, color: string, width: number): string =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}"`
-    + ` stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.cloud}</svg>`;
+    + ` stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-  const deg = t => `${Math.round(t)}°`;
-  const hh = d => `${String(d.getHours()).padStart(2, "0")}:00`;
-  const hhmm = d => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const esc = (s: string): string =>
+    s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch] ?? ch);
+  const deg = (t: number | null | undefined): string => t == null ? "–" : `${Math.round(t)}°`;
+  const hh = (d: Date): string => `${String(d.getHours()).padStart(2, "0")}:00`;
+  const hhmm = (d: Date): string => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
   // Design tokens; the page's CSS vars win where they're defined.
   const STYLE = `
@@ -122,7 +134,7 @@
     .wx-pair .wx-cond { font-size: 12px; font-weight: normal; }
   `;
   let styled = false;
-  function addStyle() {
+  function addStyle(): void {
     if (styled) return;
     const s = document.createElement("style");
     s.textContent = STYLE;
@@ -130,40 +142,43 @@
     styled = true;
   }
 
-  async function fetchWeather(c) {
+  async function fetchWeather(c: WeatherSettings): Promise<OpenMeteoForecast> {
     const q = new URLSearchParams({
-      latitude: c.lat, longitude: c.lon, timezone: "auto", forecast_days: "2", timeformat: "unixtime",
+      latitude: String(c.lat), longitude: String(c.lon), timezone: "auto", forecast_days: "2", timeformat: "unixtime",
       current: "temperature_2m,weather_code,is_day",
       hourly: "temperature_2m,precipitation_probability",
       daily: "temperature_2m_max,temperature_2m_min",
     });
     const r = await fetch(`${API}?${q}`, { cache: "no-store" });
     if (!r.ok) throw new Error(`open-meteo ${r.status}`);
-    return r.json();
+    return await r.json() as OpenMeteoForecast;
   }
 
   // unixtime keeps hours absolute, so they line up with the kiosk's own clock
   // whatever TZ the container runs in; timezone=auto still sets the day
   // boundaries for the daily high/low.
-  const at = s => new Date(s * 1000);
+  const at = (s: number): Date => new Date(s * 1000);
 
   // Hourly slots from the current hour on.
-  function hoursFrom(h, now, n) {
-    const out = [];
+  function hoursFrom(h: OpenMeteoForecast["hourly"], now: number, n: number): Hour[] {
+    const out: Hour[] = [];
     for (let i = 0; i < h.time.length && out.length < n; i++) {
-      const t = at(h.time[i]);
+      const time = h.time[i];
+      if (time === undefined) continue;
+      const t = at(time);
       if (t.getTime() + 3_600_000 <= now) continue;
-      out.push({ t, temp: h.temperature_2m[i], pop: h.precipitation_probability[i] ?? 0 });
+      out.push({ t, temp: h.temperature_2m[i] ?? null, pop: h.precipitation_probability[i] ?? 0 });
     }
     return out;
   }
 
   // "Rain until about 18:00" / "Rain from about 15:00", or "".
-  function rainNote(h, now) {
+  function rainNote(h: OpenMeteoForecast["hourly"], now: number): string {
     const hrs = hoursFrom(h, now, NOTE_LOOKAHEAD);
-    if (!hrs.length) return "";
-    const wet = x => x.pop >= RAINY_POP;
-    if (wet(hrs[0])) {
+    const first = hrs[0];
+    if (!first) return "";
+    const wet = (x: Hour): boolean => x.pop >= RAINY_POP;
+    if (wet(first)) {
       const dry = hrs.find(x => !wet(x));
       return dry ? `Rain until about ${hh(dry.t)}` : "Rain all day";
     }
@@ -172,12 +187,12 @@
   }
 
   // Each zone returns an HTML string; mount() only writes it when it changes.
-  const ZONES = {
-    hero(c, data, stale) {
+  const ZONES: Record<KioskZone, ZoneRenderer> = {
+    hero(_c, data, stale) {
       if (!data) return `<div class="wx wx-hero"><div class="wx-line wx-muted">Loading weather…</div></div>`;
       const now = Date.now();
       const cur = data.current;
-      const [label, , ic] = describe(cur.weather_code, cur.is_day);
+      const [label, , ic] = describe(cur.weather_code, cur.is_day === 1);
       const cells = hoursFrom(data.hourly, now, HOURS).map(x => `<div class="wx-cell">
           <div class="wx-ct wx-muted">${hh(x.t)}</div>
           <div class="wx-cv">${deg(x.temp)}</div>
@@ -192,10 +207,10 @@
         <div class="wx-note">${note}</div>
       </div>`;
     },
-    cap(c, data, stale) {
+    cap(_c, data, stale) {
       if (!data) return `<div class="wx wx-cap"></div>`;
       const cur = data.current;
-      const [, word, ic] = describe(cur.weather_code, cur.is_day);
+      const [, word, ic] = describe(cur.weather_code, cur.is_day === 1);
       return `<div class="wx wx-cap${stale ? " wx-dim" : ""}">${icon(ic, 22, "#8a96a3", 1.8)}`
         + `<span class="wx-temp">${deg(cur.temperature_2m)}</span><span class="wx-cond wx-muted">${word}</span></div>`;
     },
@@ -203,26 +218,24 @@
       const head = `<div class="wx-label wx-muted">${esc(c.place || "Weather")}</div>`;
       if (!data) return `<div class="wx wx-pair">${head}<div class="wx-temp wx-muted">–</div></div>`;
       const cur = data.current;
-      const [, word] = describe(cur.weather_code, cur.is_day);
+      const [, word] = describe(cur.weather_code, cur.is_day === 1);
       return `<div class="wx wx-pair${stale ? " wx-dim" : ""}">${head}`
         + `<div class="wx-temp">${deg(cur.temperature_2m)}<span class="wx-cond wx-muted"> ${word}</span></div></div>`;
     },
   };
-  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 
-  function mount(el, ctx) {
-    ctx = ctx || {};
+  function mount(el: HTMLElement, ctx: KioskTileContext): KioskTileHandle {
     addStyle();
-    const zone = ZONES[ctx.zone] ? ctx.zone : "hero";
+    const render = ZONES[ctx.zone];
     const c = settings(ctx.config);
-    let data = null, lastOk = 0, visible = true, html = "";
-    function draw() {
+    let data: OpenMeteoForecast | null = null, lastOk = 0, visible = true, html = "";
+    function draw(): void {
       if (!visible) return;
       const stale = lastOk && Date.now() - lastOk > STALE_AFTER_MS ? new Date(lastOk) : null;
-      const next = ZONES[zone](c, data, stale);
+      const next = render(c, data, stale);
       if (next !== html) { el.innerHTML = next; html = next; }
     }
-    async function refresh() {
+    async function refresh(): Promise<void> {
       try {
         data = await fetchWeather(c);
         lastOk = Date.now();
@@ -232,15 +245,14 @@
       draw();
     }
     draw();
-    refresh();
-    const timers = [setInterval(refresh, REFRESH_MS), setInterval(draw, 60_000)];
+    void refresh();
+    const timers = [setInterval(() => void refresh(), REFRESH_MS), setInterval(draw, 60_000)];
     return {
-      refresh,
+      refresh() { void refresh(); },
       setVisible(v) { visible = !!v; draw(); },
       unmount() { timers.forEach(clearInterval); el.innerHTML = ""; html = ""; },
     };
   }
 
-  window.KioskTiles = window.KioskTiles || {};
-  window.KioskTiles.weather = { mount, settings };
+  (window.KioskTiles ??= {}).weather = { mount, settings };
 })();

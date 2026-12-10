@@ -22,10 +22,6 @@
 <body>
 <div id="cap"><div class="title">WEATHER</div><div class="sub" id="place"></div></div>
 <div id="hero"></div>
-<script>
-  const cfg = window.KIOSK_CONFIG || {};
-  document.getElementById("place").textContent = KioskTiles.weather.settings(cfg).place;
-  KioskTiles.weather.mount(document.getElementById("hero"), { config: cfg, zone: "hero" });
-</script>
+<script src="weather.js"></script>
 </body>
 </html>
