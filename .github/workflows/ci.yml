@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  touch:
+    name: Touch daemon (aarch64 cross-compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --release -- -D warnings
+      # Static aarch64-musl binary linked with rust-lld (see .cargo/config.toml).
+      - run: cargo build --release
+      - run: file target/aarch64-unknown-linux-musl/release/hyperpixel2r-touch
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hyperpixel2r-touch
+          path: target/aarch64-unknown-linux-musl/release/hyperpixel2r-touch
+          if-no-files-found: error
+
+  overlay:
+    name: Display overlay builds and matches committed .dtbo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: balena/overlay/build.sh
+      - run: git diff --exit-code -- balena/overlay/
+
+  balena:
+    name: balena release (draft on PRs, final on main)
+    needs: [touch, overlay]
+    runs-on: ubuntu-latest
+    # Needs the BALENA_TOKEN secret and BALENA_FLEET variable. Skip (rather than fail)
+    # until they're configured, and for PRs from forks, which don't get secrets.
+    if: >-
+      vars.BALENA_FLEET != '' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: hyperpixel2r-touch
+          path: balena/touch/
+      - run: chmod +x balena/touch/hyperpixel2r-touch
+      - uses: balena-io/deploy-to-balena-action@v2.3.1
+        id: build
+        with:
+          balena_token: ${{ secrets.BALENA_TOKEN }}
+          fleet: ${{ vars.BALENA_FLEET }}
+          source: balena
+      - run: echo "balena release ${{ steps.build.outputs.version }} (id ${{ steps.build.outputs.release_id }})"
