@@ -4,44 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=480, height=480, user-scalable=no">
 <title>Kiosk</title>
-<style>
-  :root {
-    --bg: #05070a;
-    --fg: #eef2f5;
-    --muted: #8a96a3;
-    --accent: #e1251b;      /* London bus red */
-    --ok: #5fd38d;
-    --warn: #f2b84b;
-  }
-  html, body {
-    margin: 0; width: 480px; height: 480px; background: var(--bg); color: var(--fg);
-    overflow: hidden; font-family: "DejaVu Sans", sans-serif; user-select: none;
-  }
-  /* Everything sits inside the circle; the safe square is about 340px. */
-  #face {
-    position: absolute; inset: 0; border-radius: 50%;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-  }
-  #clock { font-size: 76px; font-weight: bold; letter-spacing: 1px; line-height: 1; }
-  #date { font-size: 17px; color: var(--muted); margin: 6px 0 22px; }
-  .dir { width: 340px; margin: 6px 0; }
-  .head { display: flex; align-items: center; gap: 10px; }
-  .route {
-    background: var(--accent); color: #fff; font-weight: bold; font-size: 20px;
-    padding: 2px 9px; border-radius: 4px;
-  }
-  .to { font-size: 20px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .times { display: flex; gap: 18px; align-items: baseline; margin: 4px 0 0 2px; min-height: 40px; }
-  .t { font-size: 34px; font-weight: bold; }
-  .t small { font-size: 15px; font-weight: normal; color: var(--muted); margin-left: 2px; }
-  .t.due { color: var(--ok); }
-  .t.later { font-size: 24px; color: #c9d1d9; }
-  .none { font-size: 18px; color: var(--muted); }
-  .stop { font-size: 13px; color: var(--muted); margin-left: 2px; }
-  #status { position: absolute; bottom: 58px; width: 100%; text-align: center; font-size: 13px; }
-  #status.closure { color: var(--warn); }
-  #status.stale { color: var(--warn); font-weight: bold; }
-</style>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/screen.css">
+<link rel="stylesheet" href="index.css">
 </head>
 <body>
 <div id="face">
