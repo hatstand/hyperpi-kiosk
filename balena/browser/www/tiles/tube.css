@@ -54,6 +54,9 @@
 }
 
 .tube-tile .bar.l-northern {
+  /* Northern is black: outline it so it shows on the black screen. */
+  outline: 2px solid var(--secondary);
+  outline-offset: -2px;
   background: var(--line-northern);
 }
 
@@ -205,4 +208,80 @@
 
 .tube-tile.z-cap .val {
   margin-top: 4px;
+}
+
+/*
+ * Departures (hero, data-variant="departures"; the Tube page's tall hero).
+ * One 64px row per station + line + direction: direction over station on the
+ * left, the next train big on the right with the one after it underneath.
+ */
+.tube-tile.v-departures {
+  height: 100%;
+}
+
+.tube-tile .drow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 64px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.tube-tile .drow:last-of-type {
+  border-bottom: 0;
+}
+
+.tube-tile .drow .bar {
+  height: 48px;
+}
+
+.tube-tile .where {
+  flex: 1;
+  min-width: 0;
+}
+
+.tube-tile .dir,
+.tube-tile .stn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tube-tile .dir {
+  font-size: var(--body-size);
+  font-weight: bold;
+}
+
+.tube-tile .stn,
+.tube-tile .then {
+  font-size: var(--small-size);
+  color: var(--muted);
+}
+
+.tube-tile .when {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tube-tile .next {
+  font-size: var(--value-size);
+  font-weight: bold;
+  line-height: 1;
+}
+
+.tube-tile .next small {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.tube-tile .due {
+  color: var(--ok);
+}
+
+.tube-tile .msg {
+  padding-top: 24px;
+  font-size: var(--body-size);
+  color: var(--muted);
+  text-align: center;
 }

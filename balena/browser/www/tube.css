@@ -2,3 +2,9 @@
 #face {
   gap: 14px;
 }
+
+/* ?departures: the Tube page's tall hero (352x280). */
+#departures {
+  width: var(--hero-width);
+  height: 280px;
+}

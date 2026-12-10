@@ -133,10 +133,11 @@ through to Cog.
 The dashboard's pages swipe left and right; the dots at the bottom also take a tap.
 Only the current page and its neighbours are displayed, and tiles on other pages
 pause their drawing. `KIOSK_PAGES` picks which pages to show, as a comma-separated
-list from `home,travel,garage,weather,house` (default all). After
+list from `home,travel,tube,garage,weather,house` (default all). After
 `KIOSK_HOME_AFTER_S` seconds without a touch the dashboard returns to Home
 (default 120; `0` turns this off). Travel's two tube cells show the first two lines
-of `KIOSK_TUBE_LINES`. Add `#garage` (or any page name) to the URL to open on that page.
+of `KIOSK_TUBE_LINES`; the Tube page shows the next trains from each
+`KIOSK_TUBE_STOP` station, four rows at most. Add `#garage` (or any page name) to the URL to open on that page.
 
 ### Page and tile settings
 
@@ -147,7 +148,7 @@ fleet or device variables in balena, not GitHub secrets, since they're read at r
 | Variable | Used by | Value |
 |---|---|---|
 | `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
-| `KIOSK_TUBE_STOP` | tube tile | Optional StopPoint id for next departures, e.g. `940GZZLUHAI` (Highbury & Islington Underground) |
+| `KIOSK_TUBE_STOP` | tube tile | Comma-separated StopPoint ids for the Tube page's departures, in display order, e.g. `940GZZLUHAI,940GZZLUAGL` (Highbury & Islington, Angel). Default `940GZZLUHAI`. One row per station, line and direction, four rows at most. Find ids with `https://api.tfl.gov.uk/StopPoint/Search/<name>?modes=tube` |
 | `KIOSK_WEATHER_PLACE` | weather tile | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once (Open-Meteo geocoding) and cached; an unknown or ambiguous name shows as a warning. Default London |
 | `KIOSK_TFL_APP_KEY` | tube tile | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
 

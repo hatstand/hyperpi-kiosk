@@ -18,6 +18,7 @@ interface TflArrival {
   platformName?: string;     // e.g. "Southbound - Platform 3"
   destinationName?: string;
   towards?: string;
+  stationName?: string;      // e.g. "Highbury & Islington Underground Station"
   timeToStation: number;     // seconds
 }
 
