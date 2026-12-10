@@ -1,0 +1,143 @@
+/*
+ * Mill heaters tile (src/tiles/mill.ts).
+ * Zones from the design system: hero (a row per heater, Heating page's tall
+ * hero), pair cell 140x84 (one heater's temperature, or the only heater's
+ * target and power), cap 260x52 (glance line, also used for the caption).
+ */
+.mill-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.mill-tile .cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.mill-tile .name {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mill-tile .value {
+  font-size: var(--value-size);
+  font-weight: bold;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.mill-tile .name .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Heating dot before a pair cell's name: green while the heater draws power. */
+.mill-tile .heat-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--dot-off);
+  border-radius: 50%;
+}
+
+.mill-tile .heat-dot.on {
+  background: var(--ok);
+}
+
+.mill-tile .unit {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* Drawing power: the heater is on. */
+.mill-tile .on {
+  color: var(--ok);
+}
+
+.mill-tile .idle {
+  color: var(--muted);
+}
+
+/* Last good reading after a failed poll; after .on and .idle so it wins. */
+.mill-tile .stale {
+  color: var(--warn);
+}
+
+.mill-tile .msg {
+  align-self: center;
+  font-size: var(--small-size);
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Hero: one two-line row per heater, temperature on the left, target and watts on the right. */
+.mill-tile.z-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.mill-tile .row {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  height: auto;
+}
+
+.mill-tile .side {
+  min-width: 0;
+}
+
+.mill-tile .side.right {
+  flex: none;
+  text-align: right;
+}
+
+.mill-tile.z-pair {
+  display: grid;
+  width: var(--pair-width);
+  height: var(--pair-height);
+}
+
+.mill-tile.z-cap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+  font-size: var(--title-size);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+
+.mill-tile .glance-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mill-tile .side.right .name {
+  justify-content: flex-end;
+}
