@@ -9,6 +9,7 @@
 //   cap   compact glance for the Home cap, beside the page's clock:
 //         22px stroke icon, 18px bold temperature, one-word condition
 //   pair  134x64 cell: label + temperature and condition
+//   caption  one short line: the rain note, else temperature and condition
 // mount returns { setVisible(bool), refresh(), unmount() }.
 // Styles: www/tiles/weather.css (scoped under .weather-tile and .z-<zone>).
 //
@@ -184,6 +185,14 @@ interface KioskTileRegistry {
       const [, word, ic] = describe(cur.weather_code, cur.is_day === 1);
       return `<span class="glance${stale ? " dim" : ""}">${icon(ic, 22, 1.8)}`
         + `<span class="temp">${deg(cur.temperature_2m)}</span><span class="cond muted">${word}</span></span>`;
+    },
+    caption(_c, data, stale) {
+      if (!data) return "";
+      if (stale) return `<span class="note">Weather stale since ${hhmm(stale)}</span>`;
+      const note = rainNote(data.hourly, Date.now());
+      if (note) return `<span class="note">${note}</span>`;
+      const [label] = describe(data.current.weather_code, data.current.is_day === 1);
+      return `${deg(data.current.temperature_2m)} ${label}`;
     },
     pair(c, data, stale) {
       const head = `<div class="label">${esc(c.place || "Weather")}</div>`;

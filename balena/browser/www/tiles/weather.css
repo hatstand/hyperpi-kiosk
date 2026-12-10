@@ -167,3 +167,15 @@
   font-weight: normal;
   color: var(--muted);
 }
+
+/* Caption: one short muted line; the rain or stale note in warn colour. */
+.weather-tile.z-caption {
+  font-size: var(--small-size);
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.weather-tile.z-caption .note {
+  color: var(--warn);
+}
