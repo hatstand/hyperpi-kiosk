@@ -104,3 +104,72 @@ def test_locations_never_include_values(api: Balena, fake: FakeBalena) -> None:
         VarLocation("D", "device service", "browser"),
     ]
     assert api.locations(fleet) == found[:2]
+
+
+def _paths(fake: FakeBalena) -> list[str]:
+    return [f"{r.method} {r.url.raw_path.decode()}" for r in fake.requests]
+
+
+def test_quote_encodes_only_the_literal() -> None:
+    assert quote("gh_hatstand/hyperpi") == "'gh_hatstand%2Fhyperpi'"
+    assert quote("a b") == "'a%20b'"
+
+
+# balena answers 400 "Malformed url" to %24filter and to + for spaces (httpx's
+# params= form encoding), so pin the exact URLs, in the form balena's SDKs send.
+
+
+def test_fleet_lookup_url(api: Balena, fake: FakeBalena) -> None:
+    api.fleet("gh_hatstand/hyperpi")
+    assert _paths(fake) == ["GET /v7/application?$filter=slug%20eq%20'gh_hatstand%2Fhyperpi'&$select=id,slug"]
+
+
+def test_set_device_service_var_urls(api: Balena, fake: FakeBalena) -> None:
+    device = Device(DEVICE_ID, "abcdef1234567890", "kiosk", Fleet(FLEET_ID, "gh_hatstand/hyperpi"))
+    api.set_var(device, "data", "PORSCHE_TOKEN", "one")
+    api.set_var(device, "data", "PORSCHE_TOKEN", "two")
+    install = (
+        "GET /v7/service_install?$filter=device%20eq%2020%20and%20"
+        "installs__service/any(s:s/service_name%20eq%20'data')&$select=id"
+    )
+    existing = (
+        "GET /v7/device_service_environment_variable?$filter="
+        "service_install%20eq%2040%20and%20name%20eq%20'PORSCHE_TOKEN'&$select=id"
+    )
+    assert _paths(fake) == [
+        install,
+        existing,
+        "POST /v7/device_service_environment_variable",
+        install,
+        existing,
+        "PATCH /v7/device_service_environment_variable(100)",
+    ]
+
+
+def test_get_value_urls(api: Balena, fake: FakeBalena) -> None:
+    device = Device(DEVICE_ID, "abcdef1234567890", "kiosk", Fleet(FLEET_ID, "gh_hatstand/hyperpi"))
+    api.get_value(device, "data", "X")
+    name = "%20and%20name%20eq%20'X'&$select=value"
+    assert _paths(fake) == [
+        "GET /v7/device_service_environment_variable?$filter=service_install/any(si:si/device%20eq%2020%20and%20"
+        "si/installs__service/any(s:s/service_name%20eq%20'data'))" + name,
+        "GET /v7/device_environment_variable?$filter=device%20eq%2020" + name,
+        "GET /v7/service_environment_variable?$filter=service/any(s:s/application%20eq%2010%20and%20"
+        "s/service_name%20eq%20'data')" + name,
+        "GET /v7/application_environment_variable?$filter=application%20eq%2010" + name,
+    ]
+
+
+def test_no_request_is_form_encoded(api: Balena, fake: FakeBalena) -> None:
+    fleet = api.fleet("gh_hatstand/hyperpi")
+    device = api.device(fleet, "kiosk")
+    api.locations(device)
+    api.set_var(fleet, "data", "A", "x y")
+    api.set_var(fleet, None, "B", "z")
+    api.set_var(device, None, "C", "z")
+    api.get_value(fleet, "data", "A")
+    for request in fake.requests:
+        path = request.url.raw_path.decode()
+        assert "%24" not in path, path
+        assert "+" not in path, path
+        assert " " not in path, path
