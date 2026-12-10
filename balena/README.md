@@ -251,23 +251,26 @@ every 5 minutes. To set it up:
 Only the selected Tag Manager's tags are returned. If the token stops working, the state
 becomes `login_needed`; run `kiosk-creds login wirelesstag` again.
 
-### Mill heater (`mill`)
+### Mill heaters (`mill`)
 
-Reads a Mill Gen 3/4 panel heater over its local HTTP API (`GET /control-status`, no login)
-every minute: the room temperature at the heater, its target, the power it draws right now and
-its mode. It only reads; it never changes the heater's settings. The heater keeps no energy
-totals or history, so none are shown.
+Reads Mill Gen 3/4 panel heaters over their local HTTP API (`GET /control-status`, no login)
+every minute: each heater's room temperature, its target, the power it draws right now and its
+mode. It only reads; it never changes a heater's settings. Heaters keep no energy totals or
+history, so none are shown.
 
-1. Find the heater's address: it advertises `mill_device_<MAC>.local` (`_mill._tcp`) over mDNS,
-   e.g. `avahi-browse -rt _mill._tcp`. Give it a DHCP reservation on the router.
-2. Set `MILL_HOST=<address>` on the `browser` service. mDNS names may not resolve inside the
-   container, so use the IP address.
-3. Optional: `MILL_NAME=Living room` changes the tile's label (default `Heater`).
+1. Find each heater's address: it advertises `mill_device_<MAC>.local` (`_mill._tcp`) over
+   mDNS, e.g. `avahi-browse -rt _mill._tcp`. Give each a DHCP reservation on the router.
+2. Set `MILL_HOST` on the `browser` service to the heaters in display order, each `Name=address`
+   or just `address`, for example `MILL_HOST=Living room=192.168.86.37,Bedroom=192.168.86.40`.
+   mDNS names may not resolve inside the container, so use IP addresses.
 
-The House page shows it as a pair row under the Wireless Tag temperatures: the heater's
-temperature, and its target with the watts it's drawing (green), or Idle / Off / Window when
-open-window detection has paused it. If the heater stops answering, the state becomes
-`unreachable` and the warnings page says so.
+The House page shows them as a pair row under the Wireless Tag temperatures. With one heater
+that's its temperature, then its target with the watts it's drawing (green), or Idle / Off /
+Window when open-window detection has paused it. With two or more it's the first two heaters'
+temperatures, each with a dot that's green while heating. The Heating page lists up to four
+heaters with temperature, target and watts. A heater that misses a poll keeps its last reading
+in the warning colour; after three misses in a row the warnings page names it
+(`heater_offline:<name>`). If none answers, the state becomes `unreachable`.
 
 ## Build a flashable image
 
