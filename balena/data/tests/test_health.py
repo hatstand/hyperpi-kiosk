@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from typing import TYPE_CHECKING, Any, override
+from typing import Any, override
+
+import pytest
 
 import server
 from health import Tracker
 from providers import Fix, Issue, PollRecord, Provider, ProviderError, Severity
-
-if TYPE_CHECKING:
-    import pytest
 
 T0 = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.UTC)
 
