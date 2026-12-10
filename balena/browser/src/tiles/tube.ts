@@ -41,10 +41,25 @@
   const minsText = (ms: number[]): string => ms.map(m => m <= 0 ? "due" : m).join(", ");
 
   // ctx: { config, zone } where zone is "hero" | "pair" | "cap" (default hero).
+  // One health source for every mount of the tile; source() returns the same reporter
+  // for the same id. Stale after about three missed status polls.
+  const health = window.KioskHealth?.source({ source: "tfl", label: "TfL", staleAfterMs: 3 * STATUS_EVERY_MS });
+  const SHARE_MS = 10_000;
+  const shared = new Map<string, { at: number; promise: Promise<unknown> }>();
+  const KEY_REJECTED: KioskIssueInput = {
+    code: "app_key_rejected", severity: "needs_you", title: "TfL app key rejected",
+    fix: { kind: "text", text: "Check KIOSK_TFL_APP_KEY in balena device variables" },
+  };
+
+  const parseLines = (v: string | undefined): string[] =>
+    (v || DEFAULT_LINES).split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+
   function mount(el: HTMLElement, ctx: KioskTileContext): KioskTileHandle {
     const { config, zone } = ctx;
-    const lines = (config["KIOSK_TUBE_LINES"] || DEFAULT_LINES)
-      .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+    const lines = parseLines(config["KIOSK_TUBE_LINES"]);
+    // Ask TfL for the page-wide lines plus this mount's, so mounts that each show a
+    // subset of KIOSK_TUBE_LINES (one line per cell) share one status request.
+    const statusLines = [...new Set([...parseLines(window.KIOSK_CONFIG?.["KIOSK_TUBE_LINES"]), ...lines])];
     const stop = (config["KIOSK_TUBE_STOP"] ?? "").trim();
     const key = (config["KIOSK_TFL_APP_KEY"] ?? "").trim();
 
@@ -57,16 +72,48 @@
     let visible = true;
     let shown: string | null = null;         // last HTML written, so unchanged renders skip the DOM
 
-    async function getJson<T>(path: string): Promise<T> {
+    // Mounts of the tile share fetches (the same path within SHARE_MS reuses one
+    // request), so TfL sees one call per poll and health counts one result per poll.
+    function getJson<T>(path: string): Promise<T> {
+      const now = Date.now();
+      const hit = shared.get(path);
+      if (hit && now - hit.at < SHARE_MS) return hit.promise as Promise<T>;
+      const promise = fetchJson<T>(path);
+      shared.set(path, { at: now, promise });
+      return promise;
+    }
+
+    // Every TfL fetch reports to the warnings page (if health.js is loaded). Reasons
+    // are short and never include the URL, which can carry the app key.
+    async function fetchJson<T>(path: string): Promise<T> {
       const url = API + path + (key ? (path.includes("?") ? "&" : "?") + "app_key=" + encodeURIComponent(key) : "");
-      const r = await fetch(url, { cache: "no-store" });
-      if (!r.ok) throw new Error(`TfL ${r.status}`);
-      return (await r.json()) as T;
+      let r: Response;
+      try {
+        r = await fetch(url, { cache: "no-store" });
+      } catch (e) {
+        health?.failed("network error");
+        throw e;
+      }
+      if (!r.ok) {
+        health?.failed(`HTTP ${r.status}`);
+        if (key && (r.status === 401 || r.status === 403)) health?.issues([KEY_REJECTED]);
+        throw new Error(`TfL ${r.status}`);
+      }
+      let data: T;
+      try {
+        data = (await r.json()) as T;
+      } catch (e) {
+        health?.failed("bad response");
+        throw e;
+      }
+      health?.ok();
+      health?.issues([]);
+      return data;
     }
 
     async function refreshStatus(): Promise<void> {
       try {
-        const data = await getJson<TflLine[]>(`/Line/${lines.map(encodeURIComponent).join(",")}/Status`);
+        const data = await getJson<TflLine[]>(`/Line/${statusLines.map(encodeURIComponent).join(",")}/Status`);
         const byId = new Map(data.map(l => [l.id, l]));
         statuses = lines.flatMap((id): LineState[] => {
           const l = byId.get(id);
