@@ -1,0 +1,142 @@
+/*
+ * Wireless Tag home temperatures tile (src/tiles/wirelesstag.ts).
+ * Zones from the design system: hero 368x160 (up to six cells), pair cell
+ * 134x64 (first tag), cap 220x60 (glance line with the first two tags).
+ */
+.wirelesstag-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.wirelesstag-tile .cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.wirelesstag-tile .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wirelesstag-tile .row {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.wirelesstag-tile .temp {
+  font-size: 22px;
+  font-weight: bold;
+  line-height: 1.15;
+}
+
+.wirelesstag-tile .unit {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.wirelesstag-tile .hum {
+  font-size: var(--small-size);
+  color: var(--secondary);
+}
+
+/* Stale or out-of-range tag: its age, in the warning colour. */
+.wirelesstag-tile .age {
+  font-size: var(--small-size);
+  color: var(--warn);
+}
+
+.wirelesstag-tile .msg {
+  align-self: center;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Hero: a grid of cells, two rows; .n<count> and .c<columns> set by the tile. */
+.wirelesstag-tile.z-hero {
+  display: grid;
+  grid-template-rows: repeat(2, 1fr);
+  gap: 6px;
+  width: var(--hero-width);
+  height: var(--hero-height);
+}
+
+.wirelesstag-tile.z-hero.c1 {
+  grid-template-columns: 1fr;
+}
+
+.wirelesstag-tile.z-hero.c2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.wirelesstag-tile.z-hero.c3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.wirelesstag-tile.z-hero.n1,
+.wirelesstag-tile.z-hero.n2 {
+  grid-template-rows: 1fr;
+}
+
+.wirelesstag-tile.z-hero.n1 .temp,
+.wirelesstag-tile.z-hero.n2 .temp {
+  font-size: 40px;
+}
+
+/* Pair: one cell. */
+.wirelesstag-tile.z-pair {
+  display: grid;
+  width: var(--pair-width);
+  height: var(--pair-height);
+}
+
+.wirelesstag-tile.z-pair .hum {
+  display: none;
+}
+
+/* Cap: one glance line, names ellipsised so both temperatures stay visible. */
+.wirelesstag-tile.z-cap {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+  font-size: var(--title-size);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+
+.wirelesstag-tile .glance {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+
+.wirelesstag-tile .glance-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wirelesstag-tile .glance b {
+  color: var(--fg);
+}
+
+.wirelesstag-tile .glance.stale b {
+  color: var(--warn);
+}

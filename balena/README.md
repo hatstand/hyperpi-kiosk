@@ -18,6 +18,8 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
+| `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
+| `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
@@ -97,6 +99,22 @@ defaults to the built-in bus dashboard (`file:///srv/index.html`); the touch tes
 `file:///srv/touch-test.html`. `COG_PLATFORM_PARAMS` passes `--platform-params`
 through to Cog.
 
+### Page and tile settings
+
+At startup the browser entrypoint writes every `KIOSK_*` variable into
+`/srv/config.js` as `window.KIOSK_CONFIG`, so pages and tiles can read them. Set them as
+fleet or device variables in balena, not GitHub secrets, since they're read at runtime.
+
+| Variable | Used by | Value |
+|---|---|---|
+| `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
+| `KIOSK_TUBE_STOP` | tube tile | Optional StopPoint id for next departures, e.g. `940GZZLUHAI` (Highbury & Islington Underground) |
+| `KIOSK_TFL_APP_KEY` | tube tile | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
+
+Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizabeth`,
+`dlr`, and the Overground lines `mildmay`, `windrush`, `weaver`, `suffragette`,
+`lioness`, `liberty`.
+
 ## Local data sidecar
 
 The `data` service runs each provider listed in `data/providers/__init__.py` on its own
@@ -139,6 +157,21 @@ events (`taycan.battery`) for the bezel arc.
 
 The service keeps the rotated token in the `data` volume. If `/porsche` reports
 `login_needed`, run the script again and paste the new token.
+
+### Wireless Tag temperatures (`wirelesstag`)
+
+Reads every tag's temperature, humidity and battery from the wirelesstag.net cloud API
+every 5 minutes. To set it up:
+
+1. Sign in at <https://www.wirelesstag.net/eth/oauth2_apps.html> and register an OAuth2 app.
+   If it asks for a redirect URI, use `http://localhost:8765/`.
+2. On a laptop, run `python3 balena/data/tools/wirelesstag_login.py`, enter the client ID
+   and secret, and sign in to Wireless Tag in the browser window it opens.
+3. Add the printed `WIRELESSTAG_TOKEN` as a device variable for the `data` service.
+4. Optional: `WIRELESSTAG_TAGS=Living room,Bedroom,Loft` picks tags and their order.
+
+Only the selected Tag Manager's tags are returned. If the token stops working, the state
+becomes `login_needed`; run the login script again.
 
 ### Monimoto tracker
 
