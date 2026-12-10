@@ -174,6 +174,34 @@ every 5 minutes. To set it up:
 Only the selected Tag Manager's tags are returned. If the token stops working, the state
 becomes `login_needed`; run the login script again.
 
+### Monimoto tracker
+
+`data/providers/monimoto.py` reads a Monimoto motorbike tracker through the cloud API
+the Monimoto app uses. It's **unofficial** (documented by the community
+[monimoto_hassio](https://github.com/Memphius/monimoto_hassio) integration) and may
+break when Monimoto changes their app. The tile is `browser/src/tiles/monimoto.ts`;
+after `npm run build`, open `browser/www/tiles/monimoto-preview.html?mock` in a browser to see it in each zone size.
+
+Sign in once from a laptop (it emails you a code):
+
+```sh
+MONIMOTO_APP_BASIC_AUTH='user:pass' python3 balena/data/providers/monimoto.py login you@example.com
+```
+
+`MONIMOTO_APP_BASIC_AUTH` is the app's own HTTP basic login for `/auth` calls
+(`BASIC_AUTH_USER:BASIC_AUTH_PASS` in that integration's `const.py`). Then set these
+device variables:
+
+| Variable | Value |
+|---|---|
+| `MONIMOTO_APP_BASIC_AUTH` | same `user:pass` as above |
+| `MONIMOTO_REFRESH_TOKEN` | the token the login printed |
+| `MONIMOTO_INTERVAL` | optional, seconds between polls (default 600) |
+| `KIOSK_MONIMOTO_DEVICE` | optional, tracker name to show if the account has several |
+
+The provider keeps rotated tokens in the `data` volume. If the tile says
+"Monimoto login needed", run the login again and replace `MONIMOTO_REFRESH_TOKEN`.
+
 ## Build a flashable image
 
 ```sh
