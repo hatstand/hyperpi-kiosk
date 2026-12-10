@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Monimoto tile preview</title>
+<!-- Shows the tile in each zone size (src/tiles/monimoto-preview.ts). Add ?mock to use canned data instead of the sidecar. -->
+<style>
+  :root { --bg: #05070a; --fg: #eef2f5; --muted: #8a96a3; --ok: #5fd38d; --warn: #f2b84b; }
+  body { background: var(--bg); color: var(--fg); font-family: "DejaVu Sans", sans-serif; margin: 16px; }
+  .box { outline: 1px dashed #333; margin: 6px 0 18px; }
+  h4 { margin: 0; color: var(--muted); font-weight: normal; font-size: 12px; }
+</style>
+</head>
+<body>
+<h4>hero 368x160</h4><div class="box" id="hero" style="width:368px;height:160px"></div>
+<h4>pair 134x64</h4><div class="box" id="pair" style="width:134px;height:64px"></div>
+<h4>cap 220x60</h4><div class="box" id="cap" style="width:220px;height:60px"></div>
+<script src="monimoto.js"></script>
+<script src="monimoto-preview.js"></script>
+</body>
+</html>
