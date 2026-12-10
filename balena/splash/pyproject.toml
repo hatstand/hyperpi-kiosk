@@ -1,0 +1,19 @@
+# Lint and type-check settings for render.py (a uv script; its dependencies are
+# declared inline). Strict ruff and ty, as for the rest of the kiosk's Python.
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "CPY",    # no copyright headers in this repo
+  "TC",     # flake8-type-checking: no `if TYPE_CHECKING:` blocks in this repo
+  "D203",   # conflicts with D211
+  "D213",   # conflicts with D212
+  "COM812", # conflicts with the formatter
+  "T201",   # print is the script's output
+]
+
+[tool.ty.rules]
+all = "error"
