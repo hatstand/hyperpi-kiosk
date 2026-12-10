@@ -57,6 +57,8 @@ jobs:
           cache-dependency-path: balena/browser/package-lock.json
       - run: ./check-sources.sh
       - run: npm ci
+      # Stylelint (standard config, recess property order, Pi Zero 2 bans) and Prettier.
+      - run: npm run lint:css
       # Typecheck and emit in one pass; the Docker build compiles again for the image.
       - run: npm run build
 
