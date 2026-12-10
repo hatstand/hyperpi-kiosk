@@ -5,9 +5,9 @@
 // Follows the shared tile contract: a classic script that registers
 //   KioskTiles.wirelesstag = { mount(el, ctx) }
 // with ctx = { config: window.KIOSK_CONFIG, zone: "hero" | "pair" | "cap" }.
-//   hero 368x160  up to six tag cells (two rows)
-//   pair 134x64   one cell, the first tag
-//   cap  220x60   glance line with the first two tags
+//   hero 352x164  up to six tag cells (two rows)
+//   pair 140x84   one cell, the first tag
+//   cap  260x52   glance line with the first two tags
 // mount returns { setVisible(bool), refresh(), unmount() }. Styles are in
 // www/tiles/wirelesstag.css, which pages that mount the tile link.
 //
@@ -16,7 +16,7 @@
   const URL = "http://127.0.0.1:8081/wirelesstag";
   const REFRESH_MS = 60_000;
   const STALE_AFTER_MS = 60 * 60_000; // tags report every 10 min by default
-  const LIMIT: Record<KioskZone, number> = { hero: 6, pair: 1, cap: 2, caption: 1 };
+  const LIMIT: Record<KioskZone, number> = { hero: 4, pair: 1, cap: 2, caption: 1 };   // hero: 2x2, big enough to read across a room
 
   const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ESCAPES[ch] ?? ch);

@@ -1,7 +1,7 @@
 /*
  * Wireless Tag home temperatures tile (src/tiles/wirelesstag.ts).
- * Zones from the design system: hero 368x160 (up to six cells), pair cell
- * 134x64 (first tag), cap 220x60 (glance line with the first two tags).
+ * Zones from the design system: hero 352x164 (up to six cells), pair cell
+ * 140x84 (first tag), cap 260x52 (glance line with the first two tags).
  */
 .wirelesstag-tile {
   box-sizing: border-box;
@@ -38,7 +38,7 @@
 }
 
 .wirelesstag-tile .temp {
-  font-size: 22px;
+  font-size: 40px;
   font-weight: bold;
   line-height: 1.15;
 }
@@ -62,7 +62,7 @@
 
 .wirelesstag-tile .msg {
   align-self: center;
-  font-size: 14px;
+  font-size: var(--body-size);
   color: var(--muted);
   text-align: center;
 }
@@ -71,9 +71,17 @@
 .wirelesstag-tile.z-hero {
   display: grid;
   grid-template-rows: repeat(2, 1fr);
-  gap: 6px;
+  gap: 8px;
   width: var(--hero-width);
   height: var(--hero-height);
+}
+
+.wirelesstag-tile.z-hero .cell {
+  padding: 2px 12px;
+}
+
+.wirelesstag-tile.z-hero .temp {
+  line-height: 1;
 }
 
 .wirelesstag-tile.z-hero.c1 {
@@ -95,7 +103,12 @@
 
 .wirelesstag-tile.z-hero.n1 .temp,
 .wirelesstag-tile.z-hero.n2 .temp {
-  font-size: 40px;
+  font-size: 64px;
+}
+
+/* Humidity is too small to read from across the room; the hero shows temperatures only. */
+.wirelesstag-tile.z-hero .hum {
+  display: none;
 }
 
 /* Pair: one cell. */

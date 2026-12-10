@@ -1,6 +1,6 @@
 /*
  * Tube tile (src/tiles/tube.ts). Any page that mounts the tile links this.
- * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ * Zones from the design system: hero 352x164, pair cell 140x84, cap 260x52.
  */
 .tube-tile {
   box-sizing: border-box;
@@ -14,14 +14,14 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  height: 26px;
+  height: 32px;
 }
 
 /* Line colour bar; .l-<line id> picks the colour, unknown lines stay muted. */
 .tube-tile .bar {
   flex: none;
-  width: 4px;
-  height: 14px;
+  width: 6px;
+  height: 20px;
   background: var(--muted);
 }
 
@@ -106,13 +106,13 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 16px;
+  font-size: 22px;
   font-weight: bold;
   white-space: nowrap;
 }
 
 .tube-tile .st {
-  font-size: 14px;
+  font-size: 20px;
   font-weight: bold;
   white-space: nowrap;
 }
@@ -136,7 +136,7 @@
 }
 
 .tube-tile .times {
-  font-size: 18px;
+  font-size: 24px;
   font-weight: bold;
   white-space: nowrap;
 }
@@ -164,7 +164,7 @@
 /* Pair and cap: label row (bar + line name) over one status. */
 .tube-tile .lbl {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   overflow: hidden;
   font-size: var(--small-size);
@@ -173,10 +173,10 @@
 }
 
 .tube-tile .val {
-  margin-top: 6px;
+  margin-top: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: 26px;
   font-weight: bold;
   white-space: nowrap;
 }

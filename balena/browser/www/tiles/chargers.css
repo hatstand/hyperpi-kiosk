@@ -1,6 +1,6 @@
 /*
  * EV charger tile (src/tiles/chargers.ts). Any page that mounts the tile links this.
- * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ * Zones from the design system: hero 352x164, pair cell 140x84, cap 260x52.
  */
 .chargers-tile {
   box-sizing: border-box;
@@ -47,14 +47,14 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  height: 30px;
+  height: 34px;
 }
 
 .chargers-tile .name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: bold;
   white-space: nowrap;
 }
@@ -95,8 +95,8 @@
 }
 
 .chargers-tile .count {
-  width: 54px;
-  font-size: 20px;
+  width: 64px;
+  font-size: 28px;
   font-weight: bold;
   text-align: right;
 }
@@ -117,7 +117,7 @@
 }
 
 .chargers-tile .big {
-  font-size: 20px;
+  font-size: var(--value-size);
   font-weight: bold;
   line-height: 1.2;
   white-space: nowrap;
