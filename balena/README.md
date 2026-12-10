@@ -85,6 +85,11 @@ Then set these **device** variables in the balena dashboard:
 | `PORSCHE_VIN` | optional: which car, if the account has more than one EV |
 | `PORSCHE_POLL_MINUTES` | optional, default 15 |
 
+The tile `browser/www/tiles/taycan.js` (`KioskTiles.taycan`, all three zones) shows it,
+and `browser/www/taycan.html` previews it; with no dashboard pages yet, set `KIOSK_URL` to
+`file:///srv/taycan.html` to see it on the screen. The tile also sends `kiosk:value`
+events (`taycan.battery`) for the bezel arc.
+
 The service keeps the rotated token in the `data` volume. If `/porsche` reports
 `login_needed`, run the script again and paste the new token.
 
