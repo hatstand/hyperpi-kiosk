@@ -20,6 +20,28 @@
   --dot-off: #3a434d;
   --rain: #3a9bdc; /* rain-chance bars */
 
+  /* TfL line colours, shown only as the 4x14 line bar (tube tile) */
+  --line-bakerloo: #b36305;
+  --line-central: #e32017;
+  --line-circle: #ffd300;
+  --line-district: #00782a;
+  --line-hammersmith-city: #f3a9bb;
+  --line-jubilee: #a0a5a9;
+  --line-metropolitan: #9b0056;
+  --line-northern: #000;
+  --line-piccadilly: #003688;
+  --line-victoria: #0098d4;
+  --line-waterloo-city: #95cdba;
+  --line-elizabeth: #6950a1;
+  --line-dlr: #00a4a7;
+  --line-liberty: #676767;
+  --line-lioness: #f1b41c;
+  --line-mildmay: #437ec1;
+  --line-suffragette: #39b97a;
+  --line-weaver: #893b67;
+  --line-windrush: #dc241f;
+  --divider: #222a33;
+
   /* Type */
   --font: "DejaVu Sans", sans-serif;
   --title-size: 13px;
