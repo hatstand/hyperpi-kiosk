@@ -1,6 +1,6 @@
 /*
  * Taycan tile (src/tiles/taycan.ts). Any page that mounts the tile links this.
- * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ * Zones from the design system: hero 352x164, pair cell 140x84, cap 260x52.
  */
 .taycan-tile {
   box-sizing: border-box;
@@ -43,7 +43,7 @@
 }
 
 .taycan-tile .note.msg {
-  font-size: 14px;
+  font-size: var(--body-size);
 }
 
 /* Warn colour for low battery and old data; after .note so it wins. */
@@ -65,16 +65,16 @@
 }
 
 .taycan-tile.z-hero .pct {
-  font-size: 64px;
+  font-size: 96px;
 }
 
 .taycan-tile.z-hero .pct .unit {
-  font-size: 28px;
+  font-size: 40px;
 }
 
 .taycan-tile.z-hero .line {
   max-width: var(--hero-width);
-  font-size: 17px;
+  font-size: var(--body-size);
 }
 
 /* The age note is also a .line; keep it small. */
@@ -100,13 +100,7 @@
 }
 
 .taycan-tile.z-pair .pct {
-  font-size: 20px;
-}
-
-.taycan-tile.z-pair .chg {
-  margin-left: 3px;
-  font-size: 14px;
-  letter-spacing: -0.3px;
+  font-size: var(--value-size);
 }
 
 /* Cap: one glance line over a small note. */
@@ -121,5 +115,5 @@
 }
 
 .taycan-tile.z-cap .glance {
-  font-size: 18px;
+  font-size: var(--body-size);
 }

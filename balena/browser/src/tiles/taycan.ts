@@ -84,11 +84,11 @@
       // The number stays --fg; amber only when low (warnings only). Charging is text in --ok.
       const pctClass = (r: Reading): string => r.battery_percent <= LOW_PERCENT ? "low" : "";
 
-      // "Charging 11 kW until 06:30", "Charged to 80%", or "" when unplugged.
+      // "Charging 11 kW · 06:30" (when it will be done), "Charged to 80%", or "" when unplugged.
       function chargingText(r: Reading, short: boolean): string {
         if (r.charging) {
           const kw = r.charging_kw ? ` ${Math.round(r.charging_kw)} kW` : "";
-          const until = !short && r.charge_finish_at ? ` until ${hhmm(r.charge_finish_at)}` : "";
+          const until = !short && r.charge_finish_at ? ` · ${hhmm(r.charge_finish_at)}` : "";
           return `<span class="chg">${short ? "charging" : "Charging"}${kw}${until}</span>`;
         }
         if (r.charging_status === "CHARGING_COMPLETED") {
@@ -117,11 +117,10 @@
         const range = typeof r.range_km === "number" ? `${r.range_km} km` : "";
         const name = esc(config["KIOSK_TAYCAN_NAME"] ?? r.name ?? "Taycan");
         if (zone === "pair") {
-          // Home page cell: "Taycan · 312 km" over "78% charging".
-          const label = [name, range].filter(Boolean).join(" · ");
-          const chg = r.charging ? `<span class="chg">charging</span>` : "";
+          // Home page cell: "Taycan" (or "Charging" in green) over a big "78%".
+          const label = r.charging ? `<span class="chg">Charging</span>` : name;
           return `<div class="label line">${label}</div>
-            <div class="line"><span class="pct ${pctClass(r)}">${pct}<span class="unit">%</span></span>${chg}</div>`;
+            <div class="line"><span class="pct ${pctClass(r)}">${pct}<span class="unit">%</span></span></div>`;
         }
         if (zone === "cap") {
           const extra = chargingText(r, true) || range;
@@ -130,10 +129,13 @@
         }
         // Garage hero: the bezel ring (driven by kiosk:value) draws the level, so no bar here.
         const chg = chargingText(r, false);
+        // Big number, range, charging; the age only once it's worth a look.
+        const old = unreachable || (r.updated_at !== undefined && r.updated_at !== null
+          && Date.now() - Date.parse(r.updated_at) > OLD_AFTER_MS);
         return `<div class="pct ${pctClass(r)}">${pct}<span class="unit">%</span></div>
-          <div class="line sec">${[name, range].filter(Boolean).join(" · ")}</div>
+          ${range ? `<div class="line sec">${range} range</div>` : ""}
           ${chg ? `<div class="line">${chg}</div>` : ""}
-          <div class="note line">${updatedNote(r)}</div>`;
+          ${old ? `<div class="note line">${updatedNote(r)}</div>` : ""}`;
       }
 
       function render(): void {

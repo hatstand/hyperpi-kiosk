@@ -8,8 +8,8 @@
   /* Colour */
   --bg: #05070a;
   --fg: #eef2f5;
-  --muted: #8a96a3;
-  --secondary: #c9d1d9;
+  --muted: #b4bec8; /* labels; 10:1 on --bg (was #8a96a3) */
+  --secondary: #e2e7ec;
   --cell-bg: #11161c;
   --ok: #5fd38d;
   --warn: #f2b84b; /* warnings only: delays, low battery, stale data */
@@ -17,7 +17,7 @@
   --bad-bg: #2a1513; /* background behind --bad */
   --bus-red: #e1251b; /* route badges only */
   --on-bus-red: #fff;
-  --dot-off: #3a434d;
+  --dot-off: #55606b;
   --rain: #3a9bdc; /* rain-chance bars */
 
   /* TfL line colours, shown only as the 4x14 line bar (tube tile) */
@@ -45,18 +45,21 @@
   /* Type */
   --font: "DejaVu Sans", sans-serif;
   --font-mono: "DejaVu Sans Mono", monospace; /* commands to type, e.g. on the warnings page */
-  --title-size: 13px;
-  --small-size: 12px;
+  --title-size: 20px; /* readable at a glance from 1 m: nothing smaller */
+  --small-size: 20px; /* labels and notes */
+  --body-size: 24px; /* secondary values and lines */
+  --value-size: 36px; /* a pair cell's number */
+  --big-size: 56px; /* the key number in a hero row */
 
   /* Cell (pair zone and any boxed value) */
   --cell-radius: 12px;
-  --cell-padding: 8px 10px;
+  --cell-padding: 6px 12px;
 
   /* Zones on the 480x480 round screen */
-  --cap-width: 220px;
-  --cap-height: 60px;
-  --hero-width: 368px;
-  --hero-height: 160px;
-  --pair-width: 134px;
-  --pair-height: 64px;
+  --cap-width: 260px;
+  --cap-height: 52px;
+  --hero-width: 352px;
+  --hero-height: 164px;
+  --pair-width: 140px;
+  --pair-height: 84px;
 }

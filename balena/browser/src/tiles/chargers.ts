@@ -260,10 +260,10 @@ interface KioskTileRegistry {
     }
 
     if (zone === "pair") {
-      // "Chargers nearby" / "3 of 4 free"; the label turns into a stale warning.
-      const value = known.length ? `${free}<small> of ${total} free</small>`
-        : `<small>loading…</small>`;
-      return `<div class="label ${oldest ? "stale" : "muted"}">${oldest ? "Chargers " + staleText : "Chargers nearby"}</div>`
+      // "Chargers" over a big "3 free"; the label turns into a stale warning.
+      const value = known.length ? `${free}<small> free</small>`
+        : `<small>…</small>`;
+      return `<div class="label ${oldest ? "stale" : "muted"}">${oldest ? "Stale " + hhmm(oldest) : "Chargers"}</div>`
         + `<div class="big">${value}</div>`;
     }
 

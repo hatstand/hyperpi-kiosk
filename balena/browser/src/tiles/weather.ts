@@ -8,7 +8,7 @@
 //         "Condition · H x° L y°", 5 hourly cells, then a one-line rain/stale note
 //   cap   compact glance for the Home cap, beside the page's clock:
 //         22px stroke icon, 18px bold temperature, one-word condition
-//   pair  134x64 cell: label + temperature and condition
+//   pair  140x84 cell: label + temperature and condition
 //   caption  one short line: the rain note, else temperature and condition
 // mount returns { setVisible(bool), refresh(), unmount() }.
 // Styles: www/tiles/weather.css (scoped under .weather-tile and .z-<zone>).
@@ -40,7 +40,7 @@ interface KioskTileRegistry {
   const GEO_CACHE_PREFIX = "kiosk.weather.geo:";
   const REFRESH_MS = 10 * 60_000;
   const STALE_AFTER_MS = 45 * 60_000;
-  const HOURS = 5;            // hourly cells on the hero (weather.css lays out 5)
+  const HOURS = 4;            // hourly cells on the hero (weather.css lays out 4)
   const BAR_PX = 22;          // rain bar box height, as in weather.css
   const RAINY_POP = 50;       // % chance that counts as "rain" for the note
   const NOTE_LOOKAHEAD = 12;  // hours the rain note looks ahead
@@ -231,7 +231,7 @@ interface KioskTileRegistry {
         </div>`).join("");
       const note = stale ? `Weather stale since ${hhmm(stale)}` : rainNote(data.hourly, now);
       const dim = stale ? " dim" : "";
-      return `<div class="now${dim}">${icon(ic, 60, 1.5)}<span class="temp">${deg(cur.temperature_2m)}</span></div>
+      return `<div class="now${dim}">${icon(ic, 72, 1.5)}<span class="temp">${deg(cur.temperature_2m)}</span></div>
         <div class="line${dim}">${label} · H ${deg(data.daily.temperature_2m_max[0])} L ${deg(data.daily.temperature_2m_min[0])}</div>
         <div class="hours${dim}">${cells}</div>
         <div class="note">${note}</div>`;
@@ -239,9 +239,10 @@ interface KioskTileRegistry {
     cap(_c, data, stale) {
       if (!data) return "";
       const cur = data.current;
-      const [, word, ic] = describe(cur.weather_code, cur.is_day === 1);
-      return `<span class="glance${stale ? " dim" : ""}">${icon(ic, 22, 1.8)}`
-        + `<span class="temp">${deg(cur.temperature_2m)}</span><span class="cond muted">${word}</span></span>`;
+      const [, , ic] = describe(cur.weather_code, cur.is_day === 1);
+      // Icon and temperature only: the condition word is too small to read at a glance.
+      return `<span class="glance${stale ? " dim" : ""}">${icon(ic, 30, 2)}`
+        + `<span class="temp">${deg(cur.temperature_2m)}</span></span>`;
     },
     caption(_c, data, stale) {
       if (!data) return "";

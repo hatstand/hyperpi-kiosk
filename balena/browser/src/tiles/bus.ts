@@ -19,12 +19,13 @@
 // Styles: www/tiles/bus.css. Pi Zero 2: DOM writes only on change.
 (() => {
   interface Stop { readonly id: string; readonly name: string }
-  interface Direction { readonly to: string; readonly stops: readonly [Stop, ...Stop[]] }
+  interface Direction { readonly to: string; readonly short: string; readonly stops: readonly [Stop, ...Stop[]] }
 
   const LINE = "153";
   const DIRECTIONS: readonly Direction[] = [
     {
       to: "Finsbury Park",
+      short: "Finsbury Pk",   // fits beside the big minutes at 22px
       stops: [
         { id: "490004316N", name: "Ellington St (X)" },
         { id: "490010518N", name: "Westbourne Rd (W)" },
@@ -32,6 +33,7 @@
     },
     {
       to: "Liverpool Street",
+      short: "Liverpool St",
       stops: [
         { id: "490003403S", name: "Ellington St (U)" },
         { id: "490010518S", name: "Offord Rd (V)" },
@@ -148,7 +150,7 @@
   }
 
   const big = (m: number): string =>
-    m === 0 ? `<span class="first due">due</span>` : `<span class="first">${m}<span class="unit"> min</span></span>`;
+    m === 0 ? `<span class="first due">due</span>` : `<span class="first">${m}<span class="unit">min</span></span>`;
 
   /** "Westbourne Rd (W) · Ellington St closed to 12 Dec", or the stop alone. */
   function stopLine(a: DirectionArrivals | undefined): string {
@@ -157,6 +159,13 @@
     const skipped = a.skipped[0];
     const note = skipped && until ? ` · <span class="warn">${esc(skipped.name)} closed to ${shortDate(until)}</span>` : "";
     return esc(a.stop.name) + note;
+  }
+
+  /** Travel's third line, only when it matters: stale data, or a stop closed. */
+  function detour(i: number, now: number): string {
+    const a = arrivals.get(i);
+    const note = staleNote(now) || (a?.skipped.length ? stopLine(a) : "");
+    return note ? `<div class="sub">${note}</div>` : "";
   }
 
   function staleNote(now: number): string {
@@ -171,7 +180,7 @@
       const sub = staleNote(now)
         || (mins === null ? "loading…" : first === undefined ? "no buses due" : later.length ? `then ${later.join(", ")} min` : "");
       return `<div class="dir">
-        <div class="left"><div class="head">${route}<span class="to">${esc(dir.to)}</span></div>
+        <div class="left"><div class="head">${route}<span class="to">${esc(dir.short)}</span></div>
         <div class="sub">${sub}</div></div>
         ${first === undefined ? "" : big(first)}
       </div>`;
@@ -186,9 +195,9 @@
         ? `<span class="none">${mins === null ? "loading…" : "no buses due"}</span>`
         : big(first) + later.map(m => `<span class="t">${m}</span>`).join("");
       return `<div class="dir detail">
-        <div class="head">${route}<span class="to">${esc(dir.to)}</span></div>
+        <div class="head">${route}<span class="to">${esc(dir.short)}</span></div>
         <div class="times">${times}</div>
-        <div class="sub">${staleNote(now) || stopLine(arrivals.get(i))}</div>
+        ${detour(i, now)}
       </div>`;
     }).join("");
   }
@@ -199,7 +208,7 @@
     const value = mins === null ? `<span class="none">loading…</span>`
       : mins.length === 0 ? `<span class="none">none due</span>`
       : mins.map((m, j) => j === 0 ? big(m) : `<span class="t">${m}</span>`).join(`<span class="sep">·</span>`);
-    return `<div class="head">${route}<span class="to">${esc(dir?.to ?? "")}</span></div><div class="value">${value}</div>`;
+    return `<div class="head">${route}<span class="to">${esc(dir?.short ?? "")}</span></div><div class="value">${value}</div>`;
   }
 
   function cap(now: number): string {

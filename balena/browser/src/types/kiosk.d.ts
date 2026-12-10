@@ -3,7 +3,7 @@
 
 /**
  * Where a tile is drawn on the round screen (see the design system canvas):
- * hero 368x160, pair cell 134x64, cap 220x60, caption one short line near the bottom.
+ * hero 352x164, pair cell 140x84, cap 260x52, caption one short line near the bottom.
  */
 type KioskZone = "hero" | "pair" | "cap" | "caption";
 

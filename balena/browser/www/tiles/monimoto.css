@@ -1,6 +1,6 @@
 /*
  * Monimoto tracker tile (src/tiles/monimoto.ts). Any page that mounts the tile links this.
- * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ * Zones from the design system: hero 352x164, pair cell 140x84, cap 260x52.
  */
 .monimoto-tile {
   box-sizing: border-box;
@@ -44,20 +44,20 @@
 
 .monimoto-tile.z-hero .l1 {
   width: 100%;
-  font-size: 30px;
+  font-size: 40px;
   font-weight: bold;
 }
 
 .monimoto-tile.z-hero .l2 {
   margin-top: 8px;
-  font-size: 20px;
+  font-size: var(--body-size);
   color: var(--secondary);
 }
 
 .monimoto-tile.z-hero .l3 {
   width: 100%;
   margin-top: 6px;
-  font-size: 16px;
+  font-size: var(--small-size);
 }
 
 /* Pair: design-system cell, "Bike tracker" over the state and battery. */
@@ -76,8 +76,8 @@
 }
 
 .monimoto-tile.z-pair .l2 {
-  margin-top: 6px;
-  font-size: 14px;
+  margin-top: 4px;
+  font-size: 26px;
 }
 
 .monimoto-tile.z-pair .l2 b {
@@ -89,5 +89,5 @@
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  font-size: 17px;
+  font-size: var(--body-size);
 }

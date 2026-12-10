@@ -12,7 +12,7 @@
 .bus-tile .route {
   flex: none;
   padding: 1px 6px;
-  font-size: 13px;
+  font-size: 20px;
   font-weight: bold;
   color: var(--on-bus-red);
   background: var(--bus-red);
@@ -29,7 +29,7 @@
 .bus-tile .to {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 15px;
+  font-size: 22px;
   font-weight: bold;
   white-space: nowrap;
 }
@@ -38,12 +38,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--small-size);
-  color: var(--muted);
+  color: var(--secondary);
   white-space: nowrap;
 }
 
 .bus-tile .unit {
-  font-size: 13px;
+  margin-left: 2px;
+  font-size: var(--small-size);
   font-weight: normal;
   color: var(--muted);
 }
@@ -57,11 +58,11 @@
 }
 
 .bus-tile .none {
-  font-size: 14px;
+  font-size: var(--small-size);
   color: var(--muted);
 }
 
-/* Hero: two cells, 72px each, centred in the 368x160 box. */
+/* Hero: two cells, 72px each, centred in the 352x164 box. */
 .bus-tile.z-hero {
   display: flex;
   flex-direction: column;
@@ -77,9 +78,9 @@
   display: flex;
   gap: 12px;
   align-items: center;
-  width: 320px;
-  height: 72px;
-  padding: 8px 14px;
+  width: 100%;
+  height: 78px;
+  padding: 6px 14px;
   background: var(--cell-bg);
   border-radius: var(--cell-radius);
 }
@@ -88,12 +89,12 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
 .bus-tile .dir .first {
-  font-size: 40px;
+  font-size: var(--big-size);
   font-weight: bold;
   line-height: 1;
 }
@@ -101,27 +102,30 @@
 /* Travel's detail form: header, three times, then the stop in use. */
 .bus-tile .dir.detail {
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   align-items: stretch;
-  padding: 6px 12px;
+  justify-content: center;
+  padding: 4px 14px;
+  overflow: hidden;
 }
 
 .bus-tile .times {
   display: flex;
-  gap: 16px;
+  gap: 22px;
   align-items: baseline;
 }
 
 .bus-tile .detail .first {
-  font-size: 24px;
+  font-size: 40px;
 }
 
 .bus-tile .t {
-  font-size: 18px;
+  font-size: 32px;
+  font-weight: bold;
   color: var(--secondary);
 }
 
-/* Pair: a 134x64 design-system cell. */
+/* Pair: a 140x84 design-system cell. */
 .bus-tile.z-pair {
   display: flex;
   flex-direction: column;
@@ -146,7 +150,7 @@
 }
 
 .bus-tile.z-pair .first {
-  font-size: 20px;
+  font-size: var(--value-size);
   font-weight: bold;
 }
 
@@ -165,6 +169,6 @@
 }
 
 .bus-tile .glance {
-  font-size: 18px;
+  font-size: var(--body-size);
   font-weight: bold;
 }

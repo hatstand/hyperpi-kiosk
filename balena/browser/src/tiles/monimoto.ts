@@ -2,9 +2,9 @@
 //
 // Reads the data sidecar's monimoto provider (balena/data/providers/monimoto.py)
 // and renders into whatever box it's given:
-//   hero (368x160): name and state, tracker and fob battery, last report
-//   pair (134x64):  a design-system cell: "Bike tracker" over "Armed · 82%"
-//   cap  (220x60):  one line, "Bike Armed · 82% · 3h"
+//   hero (352x164): name and state, tracker and fob battery, last report
+//   pair (140x84):  a design-system cell: "Bike tracker" over "Armed · 82%"
+//   cap  (260x52):  one line, "Bike Armed · 82% · 3h"
 //
 // Styles are in www/tiles/monimoto.css; pages that mount the tile link it.
 //
@@ -40,7 +40,7 @@
   }
 
   function view(data: MonimotoState | null, zone: KioskZone, wanted: string | undefined, now: number): View {
-    const label = zone === "pair" ? "Bike tracker" : "Bike";
+    const label = "Bike";
     if (!data) return { l1: label, l2: `<span class="muted">loading…</span>` };
     if (data.status === "login_needed") return { l1: label, l2: `<b class="warn">Login needed</b>` };
     const devices = data.devices ?? [];
@@ -70,11 +70,13 @@
       const parts = [bat, seenHtml].filter(Boolean).join(` <span class="muted">·</span> `);
       return { l1: `${name} ${state} <span class="muted">·</span> ${parts}` };
     }
-    // pair (Garage page): "Bike tracker" over bold state, then tracker battery in muted.
-    const batPair = d.battery_pct == null ? ""
-      : ` <span class="${d.battery_low || d.battery_pct <= 20 ? "warn" : "muted"}">· ${Math.round(d.battery_pct)}%</span>`;
+    // pair (Garage page): "Bike" over the state in big bold type. The tracker's
+    // battery joins the label only when it's low, so the state stays readable.
+    const low = d.battery_low || (d.battery_pct !== null && d.battery_pct <= 20);
+    const pairLabel = low && d.battery_pct !== null
+      ? `${label} <span class="warn">${Math.round(d.battery_pct)}%</span>` : label;
     const statePair = `<b class="${stateClass(d.state, stale)}">${esc(d.state ?? (stale ? "Stale" : "Unknown"))}</b>`;
-    return { l1: label, l2: statePair + batPair };
+    return { l1: pairLabel, l2: statePair };
   }
 
   const tile: KioskTile = {

@@ -169,16 +169,28 @@
 
     // Cell form (pair) and glance form (cap): label row (bar + line name, 12px muted)
     // over one status. Shows the worst disrupted line, else the first configured line.
+    // A cell's status in a word or two, big enough to read from a metre away.
+    function short(text: string): string {
+      const t = text.toLowerCase();
+      if (t.startsWith("good")) return "Good";
+      if (t.includes("part")) return "Partial";
+      if (t.includes("suspend")) return "Stopped";
+      if (t.includes("closed") || t.includes("closure") || t.includes("not running")) return "Closed";
+      if (t.includes("severe")) return "Severe";
+      if (t.includes("minor") || t.includes("delay")) return "Delays";
+      return text;
+    }
+
     function summary(): string {
       if (!statuses || !statuses.length) {
-        return `<div class="lbl">Tube</div><div class="val closed">${error ? "TfL unavailable" : "loading…"}</div>`;
+        return `<div class="lbl">Tube</div><div class="val closed">${error ? "No data" : "…"}</div>`;
       }
       const w = worstLine();
       const nBad = statuses.filter(s => s.level >= 2).length;
       const s = w ?? statuses[0] ?? null;
       if (!s) return "";
       const allClosed = statuses.every(x => x.level === 1);
-      const text = w ? w.text : allClosed ? "Service closed" : "Good service";
+      const text = short(w ? w.text : allClosed ? "Closed" : "Good");
       const cls = w ? LEVEL_CLASS[w.level] : allClosed ? "closed" : "good";
       const more = nBad > 1 ? ` +${nBad - 1}` : "";
       return `<div class="lbl">${bar(s.id)}<span>${esc(s.name)}${more}</span></div>
