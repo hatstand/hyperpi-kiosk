@@ -39,36 +39,36 @@
   }
   const LEVEL_CLASS = ["good", "closed", "minor", "severe"];
 
-  // Zones from the dashboard layout: hero 368x160, pair 134x64, cap 220x60.
+  // Follows the kiosk design system (dashboard canvas): zones hero 368x160, pair 134x64,
+  // cap 220x60; line colour as a 4x14 bar; status 14px bold in --ok / --warn.
   // Pi Zero 2: no transitions, shadows, blur or gradients; DOM writes only on change.
   const CSS = `
     .tube-tile { box-sizing: border-box; overflow: hidden; color: var(--fg, #eef2f5);
-      font-family: "DejaVu Sans", sans-serif; }
+      font-family: "DejaVu Sans", sans-serif; font-variant-numeric: tabular-nums; }
     .tube-tile .row { display: flex; align-items: center; gap: 8px; height: 26px; }
-    .tube-tile .bar { width: 8px; height: 20px; border-radius: 2px; flex: none;
-      outline: 1px solid #3a434d; }
-    .tube-tile .name { font-size: 18px; font-weight: bold; flex: 1; min-width: 0;
+    .tube-tile .bar { width: 4px; height: 14px; flex: none; }
+    .tube-tile .name { font-size: 16px; font-weight: bold; flex: 1; min-width: 0;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tube-tile .st { font-size: 15px; white-space: nowrap; }
+    .tube-tile .st { font-size: 14px; font-weight: bold; white-space: nowrap; }
     .tube-tile .good { color: var(--ok, #5fd38d); }
     .tube-tile .closed { color: var(--muted, #8a96a3); }
-    .tube-tile .minor { color: var(--warn, #f2b84b); }
-    .tube-tile .severe { color: var(--warn, #f2b84b); font-weight: bold; }
-    .tube-tile .dep .name { font-size: 16px; font-weight: normal; }
-    .tube-tile .times { font-size: 17px; font-weight: bold; white-space: nowrap; }
+    .tube-tile .minor, .tube-tile .severe { color: var(--warn, #f2b84b); }
+    .tube-tile .dep .name { font-weight: normal; color: #c9d1d9; }
+    .tube-tile .times { font-size: 18px; font-weight: bold; white-space: nowrap; }
     .tube-tile .times small { font-size: 12px; font-weight: normal; color: var(--muted, #8a96a3); }
     .tube-tile .sep { border-top: 1px solid #222a33; margin: 3px 0; }
-    .tube-tile .note { font-size: 13px; color: var(--muted, #8a96a3); }
+    .tube-tile .note { font-size: 12px; color: var(--muted, #8a96a3); }
     .tube-tile .stale { color: var(--warn, #f2b84b); }
-    .tube-tile .chips { display: flex; gap: 4px; height: 22px; align-items: center; }
-    .tube-tile .chips .bar { width: 14px; height: 14px; }
-    .tube-tile .chips .bar.bad { height: 22px; }
-    .tube-tile .sum { font-size: 15px; line-height: 19px; }
+    .tube-tile .lbl { display: flex; align-items: center; gap: 6px; font-size: 12px;
+      color: var(--muted, #8a96a3); white-space: nowrap; overflow: hidden; }
+    .tube-tile .val { font-size: 14px; font-weight: bold; margin-top: 6px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tube-tile.z-hero { width: 368px; height: 160px; }
-    .tube-tile.z-pair { width: 134px; height: 64px; }
-    .tube-tile.z-cap { width: 220px; height: 60px; }
-    .tube-tile.z-cap .chips { height: 18px; }
-    .tube-tile.z-cap .sum, .tube-tile.z-pair .sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tube-tile.z-pair { width: 134px; height: 64px; padding: 8px 10px; background: #11161c;
+      border-radius: 12px; }
+    .tube-tile.z-cap { width: 220px; height: 60px; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; }
+    .tube-tile.z-cap .val { margin-top: 4px; }
   `;
 
   function injectCss() {
@@ -124,7 +124,7 @@
           return {
             id, name: l.name,
             level: worst ? level(worst.statusSeverity) : 0,
-            text: worst ? worst.statusSeverityDescription : "Good Service",
+            text: !worst || GOOD.has(worst.statusSeverity) ? "Good service" : worst.statusSeverityDescription,
           };
         });
         lastOk = Date.now();
@@ -137,7 +137,7 @@
     }
 
     async function refreshDepartures() {
-      if (!stop || zone === "pair") return;
+      if (!stop || zone !== "hero") return;
       try {
         const data = await getJson(`/StopPoint/${encodeURIComponent(stop)}/Arrivals`);
         // Group by line + direction ("Southbound - Platform 3" -> "Southbound").
@@ -166,20 +166,21 @@
       return (statuses || []).reduce((w, s) => s.level >= 2 && (!w || s.level > w.level) ? s : w, null);
     }
 
+    // Cell form (pair) and glance form (cap): label row (bar + line name, 12px muted)
+    // over one status. Shows the worst disrupted line, else the first configured line.
     function summary() {
-      if (!statuses) return `<div class="sum note">${error ? "TfL unavailable" : "loading…"}</div>`;
+      if (!statuses || !statuses.length) {
+        return `<div class="lbl">Tube</div><div class="val closed">${error ? "TfL unavailable" : "loading…"}</div>`;
+      }
       const w = worstLine();
       const nBad = statuses.filter(s => s.level >= 2).length;
-      const chips = `<div class="chips">${statuses.map(s => bar(s.id, s.level >= 2 ? "bad" : "")).join("")}</div>`;
-      const allClosed = statuses.length && statuses.every(s => s.level === 1);
-      if (!w) {
-        const ok = allClosed ? `<span class="closed">Service closed</span>` : `<span class="good">Good service</span>`;
-        return chips + `<div class="sum">${ok}</div>`;
-      }
-      const cls = LEVEL_CLASS[w.level];
-      // pair is narrow: line name and status on separate lines; the tall chips show how many lines are affected.
-      if (zone === "pair") return chips + `<div class="sum ${cls}">${esc(w.name)}</div><div class="sum ${cls}">${esc(w.text)}</div>`;
-      return chips + `<div class="sum ${cls}">${esc(w.name)}: ${esc(w.text)}${nBad > 1 ? ` +${nBad - 1}` : ""}</div>`;
+      const s = w || statuses[0];
+      const allClosed = statuses.every(x => x.level === 1);
+      const text = w ? w.text : allClosed ? "Service closed" : "Good service";
+      const cls = w ? LEVEL_CLASS[w.level] : allClosed ? "closed" : "good";
+      const more = nBad > 1 ? ` +${nBad - 1}` : "";
+      return `<div class="lbl">${bar(s.id)}<span>${esc(s.name)}${more}</span></div>
+        <div class="val ${cls}">${esc(text)}</div>`;
     }
 
     function staleNote() {
@@ -189,11 +190,7 @@
 
     function html() {
       if (zone === "pair") return summary();
-      if (zone === "cap") {
-        const d = departures && departures[0];
-        const next = d ? `<div class="sum"><span class="closed">${esc(d.label)}</span> ${minsText(d.mins.slice(0, 2))} min</div>` : staleNote();
-        return summary() + next;
-      }
+      if (zone === "cap") return summary();
       // hero: 160px tall = 6 rows of 26px. Status rows first, departures fill the rest.
       if (!statuses) return `<div class="note">${error ? "TfL unavailable: " + esc(error) : "loading…"}</div>`;
       const rows = statuses.slice(0, 6).map(s => `<div class="row">${bar(s.id)}
