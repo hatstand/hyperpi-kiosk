@@ -1,4 +1,6 @@
-# Pinned dependencies of the providers in providers/ (server.py itself is stdlib only).
+# Pinned dependencies of the providers in providers/ and of server.py.
+# server and health models.
+pydantic==2.14.4
 # porsche: unofficial My Porsche client (fork of CJNE/pyporscheconnectapi).
 pyporscheconnectapi-bartolije==1.0.4
 httpx==0.29.0

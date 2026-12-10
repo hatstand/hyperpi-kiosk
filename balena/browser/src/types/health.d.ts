@@ -28,11 +28,12 @@ interface KioskIssue {
 /** An issue as a source reports it; KioskHealth adds `since`. */
 type KioskIssueInput = Omit<KioskIssue, "since">;
 
+/** Mirrors SourceHealth in balena/data/health.py; the sidecar leaves out null fields. */
 interface KioskSourceHealth {
   readonly source: string;
   readonly label: string;
   readonly state: KioskHealthState;
-  readonly last_ok_at: string | null;
+  readonly last_ok_at?: string | null;
   readonly last_attempt_at?: string | null;
   readonly next_poll_at?: string | null;
   readonly stale_after_s?: number;
