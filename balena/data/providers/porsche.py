@@ -21,18 +21,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from typing import TYPE_CHECKING, Any, override
+from pathlib import Path
+from typing import Any, override
 
 from pyporscheconnectapi.account import PorscheConnectAccount
 from pyporscheconnectapi.connection import Connection
 from pyporscheconnectapi.exceptions import PorscheCaptchaRequiredError, PorscheWrongCredentialsError
+from pyporscheconnectapi.vehicle import PorscheVehicle
 
 from providers import Fix, Provider, ProviderError, Severity
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from pyporscheconnectapi.vehicle import PorscheVehicle
 
 # After a login failure, wait this long: repeated failed logins get a
 # Porsche ID throttled or blocked.

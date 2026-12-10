@@ -20,6 +20,7 @@ ignore = [
     "CPY001",  # no per-file copyright headers in this repo
     "EM101",   # short literal exception messages are fine
     "TRY003",  # ditto
+    "TC",      # no `if TYPE_CHECKING:` import blocks; import normally
 ]
 
 [tool.ruff.lint.per-file-ignores]
