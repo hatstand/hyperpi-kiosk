@@ -18,6 +18,7 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` |
+| `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
@@ -48,6 +49,19 @@ Set `KIOSK_URL` (a fleet or device environment variable) to show a different pag
 defaults to the built-in bus dashboard (`file:///srv/index.html`); the touch test is at
 `file:///srv/touch-test.html`. `COG_PLATFORM_PARAMS` passes `--platform-params`
 through to Cog.
+
+## Local data sidecar
+
+The `data` service runs each provider listed in `data/providers/__init__.py` on its own
+interval and serves its latest state as JSON on `http://127.0.0.1:8081/<provider>`
+(`/` lists the running providers). Every state has `status` (`starting`, `ok`, or a
+provider-specific problem such as `login_needed`) and `checked_at`; after a failed poll
+the last good reading stays, with an `error` field added.
+
+Providers read their settings and secrets from balena **device variables**, never from
+the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in them).
+A provider with missing settings is skipped. State that must survive restarts, such as
+rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
 
 ## Build a flashable image
 
