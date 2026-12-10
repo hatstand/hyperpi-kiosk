@@ -1,5 +1,0 @@
-overlay/
-boot/
-*.img
-make-image.sh
-.git/
