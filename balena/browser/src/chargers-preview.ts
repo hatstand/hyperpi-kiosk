@@ -1,42 +1,37 @@
-// Dev preview of the chargers tile (www/chargers.html) in all three
-// zones, with made-up OCPI and Google Places data. Not loaded by the kiosk.
+// Dev preview of the chargers tile (www/chargers.html) in all three zones, with
+// made-up OEVM files. Not loaded by the kiosk.
 (() => {
-  const evse = (uid: string, status: string, kw: number): OcpiEvse => ({
-    uid, evse_id: uid, status,
-    connectors: [{ id: "1", standard: "IEC_62196_T2_COMBO", power_type: "DC", max_electric_power: kw * 1000 }],
-  });
-  const KEY = "0123456789abcdef";
-  const hourAgo = new Date(Date.now() - 50 * 60_000).toISOString();
-  const MOCK: Record<string, OcpiEnvelope<OcpiLocation> | PlacesPlace | OevmDetail | OevmLiveShard> = {
-    [`https://mcrdavid.github.io/OEVM/data/loc/01/${KEY}.json`]: {
-      fetched_at: new Date(Date.now() - 10 * 3600_000).toISOString(),
-      location: { id: "op:1", provenance: { source_id: "op" }, evses: [
-        { uid: "A", status: "available", connectors: [{ max_kw: 7 }] },
-        { uid: "B", status: "available", connectors: [{ max_kw: 7 }] },
-        { uid: "C", status: "working", connectors: [{ max_kw: 7 }] }] } },
-    "https://mcrdavid.github.io/OEVM/data/live/01.json": { schema_version: 1, locations: {
-      [KEY]: { operator: "op", fetched_at: hourAgo, evses: [
-        { uid: "A", status: "charging" }, { uid: "B", status: "available" }, { uid: "C", status: "working" }] } } },
-    "mock://hub": { data: { id: "hub", evses: [
-      evse("H1", "CHARGING", 150), evse("H2", "AVAILABLE", 150), evse("H3", "AVAILABLE", 150),
-      evse("H4", "OUTOFORDER", 150), evse("H5", "AVAILABLE", 22)] } },
-    "mock://street": { data: { id: "street", evses: [evse("S1", "CHARGING", 7), evse("S2", "BLOCKED", 7)] } },
-    "mock://retail": { data: { id: "retail", evses: [
-      evse("R1", "AVAILABLE", 50), evse("R2", "CHARGING", 50), evse("R3", "PLANNED", 50)] } },
-    "https://places.googleapis.com/v1/places/mock-sl": { evChargeOptions: { connectorCount: 4,
-      connectorAggregation: [{ type: "EV_CONNECTOR_TYPE_TYPE_2", maxChargeRateKw: 7, count: 4,
-        availableCount: 1, outOfServiceCount: 1, availabilityLastUpdateTime: new Date(Date.now() - 20 * 60_000).toISOString() }] } },
+  const BASE = "https://mcrdavid.github.io/OEVM/data";
+  const ago = (min: number): string => new Date(Date.now() - min * 60_000).toISOString();
+  const evse = (uid: string, status: string, kw: number): OevmEvse => ({ uid, status, connectors: [{ id: "1", max_kw: kw }] });
+  const site = (key: string, evses: OevmEvse[]): [string, OevmDetail] =>
+    [`${BASE}/loc/${key.slice(0, 2)}/${key}.json`,
+      { fetched_at: ago(600), location: { id: `op:${key}`, provenance: { source_id: "op" }, evses } }];
+  const HUB = "0a00000000000001", STREET = "0a00000000000002", RETAIL = "1b00000000000003";
+  const MOCK: Record<string, OevmDetail | OevmLiveShard> = Object.fromEntries([
+    site(HUB, [evse("H1", "available", 150), evse("H2", "available", 150), evse("H3", "available", 150),
+      evse("H4", "out_of_order", 150), evse("H5", "available", 22)]),
+    site(STREET, [evse("S1", "available", 7), evse("S2", "available", 7), evse("S3", "working", 7)]),
+    site(RETAIL, [evse("R1", "available", 50), evse("R2", "charging", 50), evse("R3", "planned", 50)]),
+  ]);
+  // Hourly refresh: newer statuses for two sites; the supermarket keeps its daily ones.
+  MOCK[`${BASE}/live/0a.json`] = { schema_version: 1, locations: {
+    [HUB]: { operator: "op", fetched_at: ago(40), evses: [
+      evse("H1", "charging", 150), evse("H2", "available", 150), evse("H3", "available", 150),
+      evse("H4", "out_of_order", 150), evse("H5", "available", 22)] },
+    [STREET]: { operator: "op", fetched_at: ago(40), evses: [
+      evse("S1", "charging", 7), evse("S2", "blocked", 7), evse("S3", "working", 7)] } } };
+  MOCK[`${BASE}/live/1b.json`] = { schema_version: 1, locations: {} };
+  window.fetch = async (input: RequestInfo | URL): Promise<Response> => {
+    const body = MOCK[String(input)];
+    return new Response(body ? JSON.stringify(body) : "", { status: body ? 200 : 404 });
   };
-  window.fetch = async (input: RequestInfo | URL): Promise<Response> =>
-    new Response(JSON.stringify(MOCK[String(input)] ?? {}), { status: 200 });
 
   const config: KioskConfig = {
-    KIOSK_EV_GOOGLE_KEY: "mock",
     KIOSK_EV_SITES: JSON.stringify([
-      { name: "Source London, Ellington St", placeId: "mock-sl" },
-      { name: "Holloway Rd rapid hub", url: "mock://hub", minKw: 50 },
-      { name: "Liverpool Rd lamp posts", oevm: KEY },
-      { name: "Ellington St lamp posts", url: "mock://street" },
+      { name: "Holloway Rd rapid hub", oevm: HUB, minKw: 50 },
+      { name: "Ellington St lamp posts", oevm: STREET },
+      { name: "Supermarket car park", oevm: RETAIL },
     ]),
   };
   const tile = window.KioskTiles?.chargers;

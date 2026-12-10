@@ -20,7 +20,7 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
-| `browser/src/tiles/chargers.ts` | EV charger tile: live free/total chargers from OCPI open-data feeds, OEVM and Google Places. Mounts into `hero`, `pair` or `cap` zones |
+| `browser/src/tiles/chargers.ts` | EV charger tile: free/total chargers at chosen sites, from OEVM's published open data. Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
@@ -195,39 +195,27 @@ for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also dro
 
 ## EV charger tile
 
-`src/tiles/chargers.ts` (built to `www/tiles/chargers.js`) shows live free/total counts for chosen charging sites, read from
-operators' OCPI 2.2.1 open-data feeds (mandated by the Public Charge Point Regulations
-2023). It fetches one Location per site (`{locations_url}/{location_id}`), not whole
-networks. Configure it with balena **device variables**, not GitHub secrets, since some
-feeds need personal keys:
+`src/tiles/chargers.ts` (built to `www/tiles/chargers.js`, styled by
+`www/tiles/chargers.css`) shows free/total chargers at chosen sites, read from
+[OEVM](https://github.com/MCRDavid/OEVM). OEVM collects about 50 UK operators' open-data
+feeds (required by the Public Charge Point Regulations 2023) and republishes them as
+static files on GitHub Pages, so the kiosk needs no keys. For each site the tile reads the
+daily detail file `data/loc/<xx>/<key>.json` and the hourly status shard
+`data/live/<xx>.json`, and combines them the way OEVM's own map does. Statuses are up to
+about an hour old. The hero row shows when they were read, and the tile flags them as
+stale after three hours. Operator data is used under the Open Government Licence; OEVM
+lists each operator's attribution. Source London (TotalEnergies) publishes no feed, so
+it isn't covered.
 
-- `KIOSK_EV_SITES`: JSON array, nearest first, of
-  `{"name", "url", "token"?, "evses"?: [uid…], "minKw"?}`. `token` is sent as
-  `Authorization: Token <token>`; `evses` limits a site to specific EVSE uids or ids;
-  `minKw` skips slower EVSEs (e.g. `50` for rapid DC only).
-- `KIOSK_EV_EVERY_S`: OCPI poll interval, default 120.
+Set these as balena device variables:
 
-Without keys, a site can be `{"name", "oevm", "minKw"?}`, read from
-[OEVM](https://github.com/MCRDavid/OEVM), which collects about 50 operators' feeds and
-republishes statuses hourly on GitHub Pages. `oevm` is the 16-hex-digit key of the
-location's detail file (`data/loc/<first two>/<key>.json`, a truncated SHA-256 of OEVM's
-location id). The tile reads that file plus the hourly status shard `data/live/<first
-two>.json`, combines them the way OEVM's own map does, and shows the time the statuses were
-read. `KIOSK_EV_OEVM_EVERY_S` (default 900) sets how often it checks, and
-`KIOSK_EV_OEVM_URL` overrides the data folder. Operator data is used under the Open
-Government Licence; OEVM lists each operator's attribution. A `working` status (in
-service, availability not published) is shown as a hollow light dot and doesn't count as
-free.
+- `KIOSK_EV_SITES`: JSON array, nearest first, of `{"name", "oevm", "evses"?, "minKw"?}`.
+  `oevm` is the 16-hex-digit location key (the detail file's name). `evses` limits a site
+  to particular EVSE uids, and `minKw` skips slower EVSEs (e.g. `50` for rapid only).
+- `KIOSK_EV_EVERY_S`: how often to check, default 900.
+- `KIOSK_EV_OEVM_URL`: overrides the data folder (default
+  `https://mcrdavid.github.io/OEVM/data`).
 
-Source London (TotalEnergies) has no public feed, so a site can instead be
-`{"name", "placeId", "minKw"?}`, read from the Google Places API (New) `evChargeOptions`
-field with `KIOSK_EV_GOOGLE_KEY`. That field is billed at the Place Details Enterprise +
-Atmosphere rate: 1,000 free calls a month, then about $25 per 1,000. The tile spreads
-`KIOSK_EV_GOOGLE_BUDGET` calls a month (default 950) over `KIOSK_EV_GOOGLE_HOURS` (default
-`7-23`), so one site is polled about every 31 minutes and two about every 63. It also
-makes one call per site at each start. Places counts connectors rather than chargers.
-Find place IDs with Google's Place ID finder, and restrict the key to the Places API.
-
-Styles are in `www/tiles/chargers.css`. Run `npm run build`, then open `www/chargers.html` in a desktop browser to see all three tile sizes
-with made-up data. The page loads from `file://`, so a feed must send CORS headers (and
-allow `Authorization` if it needs a token) for WebKit to accept the response.
+OEVM's `working` status (in service, availability not published) shows as a hollow
+light dot and doesn't count as free. Run `npm run build`, then open `www/chargers.html` in
+a desktop browser to see all three tile sizes with made-up data.
