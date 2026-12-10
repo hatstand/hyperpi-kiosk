@@ -7,7 +7,7 @@ To add a provider:
    settings (balena device or fleet variables) are missing, so devices that
    don't use it skip it quietly.
 2. Add the module to MODULES below.
-3. Add any Python dependencies to ../requirements.txt, pinned.
+3. Add any Python dependencies with `uv add <package>==<version>` (pyproject.toml, uv.lock).
 
 Secrets come from balena device variables at runtime, never from the repo or
 GitHub, because CI builds them into the image. Anything a provider must keep
@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict
 
 LOG = logging.getLogger("data")
 
-MODULES: list[str] = ["porsche", "wirelesstag"]
+MODULES: list[str] = ["porsche", "wirelesstag", "monimoto"]
 
 DATA_ROOT = Path(os.environ.get("DATA_DIR", "/data"))
 
