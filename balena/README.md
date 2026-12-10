@@ -148,6 +148,11 @@ A provider adds its own checks, such as a budget running low, by overriding
 `Provider.health()`. Only observed facts are reported: no service says when its refresh
 token expires, so a dead token appears as `login_needed` on the first refresh that fails.
 `auth.issued_at` comes from the `<TOKEN_VAR>_ISSUED_AT` variable that the credentials CLI sets.
+The response is built from pydantic models in `data/health.py` (fields that are null are
+left out); `browser/src/types/health.d.ts` mirrors them, so change both together.
+
+The server runs everything (pollers, bookkeeping, HTTP) on one asyncio event loop, so no
+state is shared between threads and nothing needs a lock.
 
 Lint, typecheck and test (CI runs the same):
 
