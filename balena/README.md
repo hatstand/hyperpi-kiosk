@@ -52,6 +52,27 @@ npm run lint:css    # Stylelint + Prettier check on www/**/*.css
 npm run fix:css     # fix property order and formatting
 ```
 
+## Source health (warnings)
+
+`src/health.ts` sets `window.KioskHealth`, which merges the data sidecar's `/health`
+(see the sidecar section) with sources the page fetches itself, and fires a window
+`kiosk:health` event whenever the merged report changes (types in `src/types/health.d.ts`).
+Load `health.js` after `config.js` and before any tile.
+
+A tile that calls an API itself reports through a source:
+
+```ts
+const health = window.KioskHealth?.source({ source: "tfl", label: "TfL", staleAfterMs: 5 * 60_000 });
+health?.ok();                       // after each successful update
+health?.failed("HTTP 503");         // after each failed one; no secrets in the reason
+health?.issues([{ code: "budget_low", severity: "soon", title: "82% of monthly API budget" }]);
+```
+
+Every source gets the common checks: two failed updates in a row, data older than
+`staleAfterMs`, nothing since the page loaded. `issues()` adds the source's own (pass `[]`
+to clear). Severities: `soon` (degraded) and `needs_you` (broken until someone acts). A
+`fix` of `{ kind: "cli", service }` shows as `kiosk-creds login <service>`.
+
 ## Page styles: linted CSS files
 
 All styling is plain `.css` under `browser/www/`, linked from each page with
