@@ -22,13 +22,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from pyporscheconnectapi.account import PorscheConnectAccount
 from pyporscheconnectapi.connection import Connection
 from pyporscheconnectapi.exceptions import PorscheCaptchaRequiredError, PorscheWrongCredentialsError
+from pyporscheconnectapi.vehicle import PorscheVehicle
 
-from providers import Provider, ProviderError
+from providers import Fix, Provider, ProviderError, Severity
 
 # After a login failure, wait this long: repeated failed logins get a
 # Porsche ID throttled or blocked.
@@ -45,6 +46,9 @@ def write_private(path: Path, text: str) -> None:
 
 class Porsche(Provider):
     name = "porsche"
+    label = "Porsche Taycan"
+    creds_service = "porsche"
+    token_var = "PORSCHE_TOKEN"  # noqa: S105 - a variable name, not a secret
 
     def __init__(self, seed: str, vin: str | None, interval_minutes: int) -> None:
         self.seed = seed
@@ -65,6 +69,7 @@ class Porsche(Provider):
     def save_token(self, token: dict[str, Any]) -> None:
         write_private(self.data_dir / "token.json", json.dumps(dict(token)))
 
+    @override
     async def poll(self) -> dict[str, Any]:
         # No email or password: if the refresh token is no longer accepted the
         # login fails, and the page asks for a new token.
@@ -75,7 +80,13 @@ class Porsche(Provider):
             evs = [v for v in vehicles if v.has_electric_drivetrain]
             car = next((v for v in evs if v.vin == self.vin), evs[0] if evs else None)
             if car is None:
-                raise ProviderError("no_car", "No electric car on this Porsche ID", LOGIN_RETRY_SECONDS)
+                raise ProviderError(
+                    "no_car",
+                    "No electric car on this Porsche ID",
+                    LOGIN_RETRY_SECONDS,
+                    severity=Severity.NEEDS_YOU,
+                    fix=Fix(kind="text", text="Check PORSCHE_VIN, or log in with the Porsche ID that owns the car"),
+                )
             await car.get_stored_overview()
             return car_state(car)
         except (PorscheCaptchaRequiredError, PorscheWrongCredentialsError) as e:
@@ -89,7 +100,7 @@ class Porsche(Provider):
     async def refresh_or_fail(conn: Connection) -> None:
         """Refresh the access token here, so a dead refresh token never starts a password login."""
         token = conn.token
-        if not token.is_expired():  # False: still valid. None (no expiry) or True: refresh.
+        if token.is_expired() is False:  # False: still valid. None (no expiry) or True: refresh.
             return
         fresh = await conn.oauth2_client.refresh_token(token.refresh_token)
         if not fresh.get("access_token"):
@@ -98,7 +109,7 @@ class Porsche(Provider):
         token.expires_at = fresh["expires_in"]
 
 
-def car_state(car: Any) -> dict[str, Any]:
+def car_state(car: PorscheVehicle) -> dict[str, Any]:
     data = car.data
     charging_rate = data.get("CHARGING_RATE") or {}
     summary = data.get("CHARGING_SUMMARY") or {}
