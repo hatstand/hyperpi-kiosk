@@ -1,0 +1,89 @@
+/*
+ * Mill heater tile (src/tiles/mill.ts).
+ * Zones from the design system: pair cell 140x84 (temperature, or target and
+ * power), cap 260x52 (glance line, also used in other zones).
+ */
+.mill-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.mill-tile .cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.mill-tile .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mill-tile .value {
+  font-size: var(--value-size);
+  font-weight: bold;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.mill-tile .unit {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* Drawing power: the heater is on. */
+.mill-tile .on {
+  color: var(--ok);
+}
+
+.mill-tile .idle {
+  color: var(--muted);
+}
+
+/* Last good reading after a failed poll; after .on and .idle so it wins. */
+.mill-tile .stale {
+  color: var(--warn);
+}
+
+.mill-tile .msg {
+  align-self: center;
+  font-size: var(--small-size);
+  color: var(--muted);
+  text-align: center;
+}
+
+.mill-tile.z-pair {
+  display: grid;
+  width: var(--pair-width);
+  height: var(--pair-height);
+}
+
+.mill-tile.z-cap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+  font-size: var(--title-size);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+
+.mill-tile .glance-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

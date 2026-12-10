@@ -251,6 +251,24 @@ every 5 minutes. To set it up:
 Only the selected Tag Manager's tags are returned. If the token stops working, the state
 becomes `login_needed`; run `kiosk-creds login wirelesstag` again.
 
+### Mill heater (`mill`)
+
+Reads a Mill Gen 3/4 panel heater over its local HTTP API (`GET /control-status`, no login)
+every minute: the room temperature at the heater, its target, the power it draws right now and
+its mode. It only reads; it never changes the heater's settings. The heater keeps no energy
+totals or history, so none are shown.
+
+1. Find the heater's address: it advertises `mill_device_<MAC>.local` (`_mill._tcp`) over mDNS,
+   e.g. `avahi-browse -rt _mill._tcp`. Give it a DHCP reservation on the router.
+2. Set `MILL_HOST=<address>` on the `browser` service. mDNS names may not resolve inside the
+   container, so use the IP address.
+3. Optional: `MILL_NAME=Living room` changes the tile's label (default `Heater`).
+
+The House page shows it as a pair row under the Wireless Tag temperatures: the heater's
+temperature, and its target with the watts it's drawing (green), or Idle / Off / Window when
+open-window detection has paused it. If the heater stops answering, the state becomes
+`unreachable` and the warnings page says so.
+
 ## Build a flashable image
 
 ```sh

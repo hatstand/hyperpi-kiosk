@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="tiles/chargers.css">
 <link rel="stylesheet" href="tiles/weather.css">
 <link rel="stylesheet" href="tiles/wirelesstag.css">
+<link rel="stylesheet" href="tiles/mill.css">
 <link rel="stylesheet" href="tiles/warnings.css">
 <link rel="stylesheet" href="warnings.css">
 <link rel="stylesheet" href="index.css">
@@ -27,6 +28,7 @@
 <script src="tiles/chargers.js"></script>
 <script src="tiles/weather.js"></script>
 <script src="tiles/wirelesstag.js"></script>
+<script src="tiles/mill.js"></script>
 <script src="tiles/warnings.js"></script>
 </head>
 <body>
@@ -94,6 +96,10 @@
         <div class="cap-title">HOUSE</div>
       </div>
       <div class="hero"><div class="slot" data-tile="wirelesstag" data-zone="hero"></div></div>
+      <div class="pair">
+        <div class="slot" data-tile="mill" data-zone="pair"></div>
+        <div class="slot" data-tile="mill" data-zone="pair" data-variant="power"></div>
+      </div>
     </section>
 
     <!-- Only in the strip while some source has an issue (see src/warnings.ts). -->
