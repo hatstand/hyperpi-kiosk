@@ -24,11 +24,6 @@
 <div id="hero"></div>
 <div id="pair"><div id="pair1"></div><div></div></div>
 <div id="caption">Home temperatures</div>
-<script>
-  const ctx = zone => ({ config: window.KIOSK_CONFIG, zone });
-  KioskTiles.wirelesstag.mount(document.getElementById("hero"), ctx("hero"));
-  KioskTiles.wirelesstag.mount(document.getElementById("cap"), ctx("cap"));
-  KioskTiles.wirelesstag.mount(document.getElementById("pair1"), ctx("pair"));
-</script>
+<script src="wirelesstag.js"></script>
 </body>
 </html>
