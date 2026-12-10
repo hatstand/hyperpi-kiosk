@@ -23,15 +23,13 @@ knows about, such as an API budget running low, it overrides ``health()``.
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import enum
 import importlib
 import logging
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
-
-if TYPE_CHECKING:
-    import datetime as dt
+from typing import Any, Literal
 
 LOG = logging.getLogger("data")
 

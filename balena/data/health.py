@@ -16,15 +16,11 @@ a dead token shows up as ``login_needed`` on the first refresh that fails.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from providers import Fix, Issue, Severity
-
-if TYPE_CHECKING:
-    import datetime as dt
-
-    from providers import PollRecord, Provider
+from providers import Fix, Issue, PollRecord, Provider, Severity
 
 FAILURES_BEFORE_WARNING = 2
 
