@@ -42,9 +42,27 @@ jobs:
       - run: balena/overlay/build.sh
       - run: git diff --exit-code -- balena/overlay/
 
+  web:
+    name: Kiosk pages (strict TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: balena/browser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: balena/browser/package-lock.json
+      - run: ./check-sources.sh
+      - run: npm ci
+      # Typecheck and emit in one pass; the Docker build compiles again for the image.
+      - run: npm run build
+
   balena:
     name: balena release (draft on PRs, final on main)
-    needs: [touch, overlay]
+    needs: [touch, overlay, web]
     runs-on: ubuntu-latest
     # Needs the BALENA_TOKEN secret and BALENA_FLEET variable. Skip (rather than fail)
     # until they're configured, and for PRs from forks, which don't get secrets.
