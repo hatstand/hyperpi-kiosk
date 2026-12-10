@@ -1,41 +1,26 @@
-// TfL 153 bus dashboard: the default kiosk page (www/index.html).
+// The dashboard (www/index.html): the design system's swipeable pages.
+//
+// Pages are the <section class="page"> elements in index.html, side by side in one
+// strip. Swiping (or tapping a dot, or the arrow keys) moves the strip; only the
+// current page and its neighbours are displayed, and tiles on the others are told
+// setVisible(false) so they stop touching the DOM (Pi Zero 2, gpu_mem=16). A slot
+// (.slot[data-tile][data-zone]) mounts its tile the first time its page comes near.
+//
+// The Warnings page (data-when="issues") is in the strip only while some source
+// has an issue; the warning chip on Home jumps to it.
+//
+// Config (window.KIOSK_CONFIG):
+//   KIOSK_PAGES        comma-separated pages to show, in index.html's order is kept;
+//                      default all: home,travel,garage,weather,house
+//   KIOSK_HOME_AFTER_S return to Home after this long without a touch (default 120, 0 = never)
+//   KIOSK_TUBE_LINES   Travel's two tube cells show its first and second lines
 (() => {
-  // --- Configuration -------------------------------------------------------
-  // Each direction lists stops in order of preference. A stop with an active
-  // TfL "Closure" disruption is skipped, so the page switches back to Ellington
-  // Street by itself when it reopens.
-  interface Stop { readonly id: string; readonly name: string }
-  interface Direction { readonly to: string; readonly stops: readonly [Stop, ...Stop[]] }
-
-  const LINE = "153";
-  const DIRECTIONS: readonly Direction[] = [
-    {
-      to: "Finsbury Park",
-      stops: [
-        { id: "490004316N", name: "Ellington St (X)" },
-        { id: "490010518N", name: "Westbourne Rd (W)" },
-      ],
-    },
-    {
-      to: "Liverpool Street",
-      stops: [
-        { id: "490003403S", name: "Ellington St (U)" },
-        { id: "490010518S", name: "Offord Rd (V)" },
-      ],
-    },
-  ];
-  const API = "https://api.tfl.gov.uk";
-  const ARRIVALS_EVERY_MS = 30_000;
-  const CLOSURES_EVERY_MS = 10 * 60_000;
-  const STALE_AFTER_MS = 2 * 60_000;
-  const SHOW = 3;
-
-  // --- State ---------------------------------------------------------------
-  interface DirectionArrivals { stop: Stop; skipped: Stop[]; times: number[] }   // times: epoch ms
-
-  const closed = new Map<string, Date>();               // stopId -> closure end, or absent
-  const arrivals = new Map<number, DirectionArrivals>(); // direction index -> arrivals
-  let lastOk = 0;
+  const W = 480;
+  const SWIPE_MS = 180;          // one translateX animation on the strip, nothing else moves
+  const DRAG_START_PX = 12;      // horizontal travel before a touch becomes a swipe
+  const FLICK_PX_PER_MS = 0.4;   // a fast short swipe still turns the page
+  const config: KioskConfig = window.KIOSK_CONFIG ?? {};
+  const ZONES: readonly KioskZone[] = ["hero", "pair", "cap", "caption"];
 
   function byId<T extends HTMLElement = HTMLElement>(id: string): T {
     const el = document.getElementById(id);
@@ -43,122 +28,240 @@
     return el as T;
   }
 
-  async function getJson<T>(path: string): Promise<T> {
-    const r = await fetch(API + path, { cache: "no-store" });
-    if (!r.ok) throw new Error(`${r.status} ${path}`);
-    return (await r.json()) as T;
-  }
+  const pager = byId("pager");
+  const strip = byId("strip");
+  const dotsEl = byId("dots");
 
-  async function refreshClosures(): Promise<void> {
-    const ids = DIRECTIONS.flatMap(d => d.stops.map(s => s.id));
-    const now = Date.now();
-    await Promise.all(ids.map(async id => {
-      try {
-        const ds = await getJson<TflDisruption[]>(`/StopPoint/${id}/Disruption`);
-        const active = ds.find(d => d.type === "Closure"
-          && Date.parse(d.fromDate) <= now && now < Date.parse(d.toDate));
-        if (active) closed.set(id, new Date(active.toDate)); else closed.delete(id);
-      } catch (e) {
-        console.warn("closure check failed", id, e);   // keep the previous answer
-      }
-    }));
-  }
+  // --- Pages and slots ---------------------------------------------------------
+  interface Slot { readonly el: HTMLElement; handle: KioskTileHandle | null; mounted: boolean }
+  interface Page { readonly name: string; readonly el: HTMLElement; readonly slots: Slot[]; readonly onlyWithIssues: boolean }
 
-  function chooseStop(dir: Direction): { stop: Stop; skipped: Stop[] } {
-    const skipped: Stop[] = [];
-    for (const s of dir.stops) {
-      if (!closed.has(s.id)) return { stop: s, skipped };
-      skipped.push(s);
+  const wanted = (config["KIOSK_PAGES"] ?? "").split(",").map(s => s.trim()).filter(Boolean);
+  const pages: Page[] = [];
+  for (const el of strip.querySelectorAll<HTMLElement>("section.page")) {
+    const name = el.dataset["page"] ?? "";
+    const onlyWithIssues = el.dataset["when"] === "issues";
+    if (!onlyWithIssues && wanted.length && !wanted.includes(name)) {
+      el.remove();
+      continue;
     }
-    // All closed: show the last anyway.
-    return { stop: dir.stops[dir.stops.length - 1] ?? dir.stops[0], skipped };
+    const slots = [...el.querySelectorAll<HTMLElement>(".slot[data-tile]")].map(s => ({ el: s, handle: null, mounted: false }));
+    pages.push({ name, el, slots, onlyWithIssues });
   }
 
-  async function refreshArrivals(): Promise<void> {
-    let ok = true;
-    await Promise.all(DIRECTIONS.map(async (dir, i) => {
-      const { stop, skipped } = chooseStop(dir);
-      try {
-        const list = await getJson<TflArrival[]>(`/StopPoint/${stop.id}/Arrivals`);
-        const times = list.filter(a => a.lineName === LINE)
-          .map(a => Date.parse(a.expectedArrival))
-          .sort((a, b) => a - b);
-        arrivals.set(i, { stop, skipped, times });
-      } catch (e) {
-        ok = false;
-        console.warn("arrivals failed", stop.id, e);
-        const prev = arrivals.get(i);
-        if (!prev || prev.stop.id !== stop.id) arrivals.set(i, { stop, skipped, times: [] });
+  /** The tile's config: Travel's tube cells each get one of KIOSK_TUBE_LINES. */
+  function slotConfig(el: HTMLElement): KioskConfig | null {
+    const n = el.dataset["tubeLine"];
+    if (n === undefined) return config;
+    const line = (config["KIOSK_TUBE_LINES"] ?? "").split(",").map(s => s.trim()).filter(Boolean)[Number(n)];
+    return line === undefined ? null : { ...config, KIOSK_TUBE_LINES: line };
+  }
+
+  function mountSlot(slot: Slot): void {
+    slot.mounted = true;
+    const name = slot.el.dataset["tile"] ?? "";
+    const zone = ZONES.find(z => z === slot.el.dataset["zone"]);
+    const tile = window.KioskTiles?.[name];
+    const cfg = slotConfig(slot.el);
+    if (!tile || !zone || !cfg) {
+      if (cfg) console.warn(`pager: no tile "${name}" or bad zone`);
+      slot.el.hidden = true;
+      return;
+    }
+    try {
+      slot.handle = tile.mount(slot.el, { config: cfg, zone }) ?? null;
+    } catch (e: unknown) {
+      console.error(`pager: ${name} failed to mount`, e);   // one broken tile mustn't stop the rest
+    }
+  }
+
+  // --- Strip state ---------------------------------------------------------------
+  let hasIssues = false;
+  let active: Page[] = [];
+  let current: Page | undefined;
+  const near = new Set<Page>();
+
+  const index = (): number => Math.max(0, current ? active.indexOf(current) : 0);
+
+  function setStrip(x: number): void {
+    strip.style.transform = `translateX(${x}px)`;
+  }
+
+  /** Show the current page and its neighbours; hide and pause the rest. */
+  function layout(): void {
+    const ci = index();
+    for (const p of pages) {
+      const i = active.indexOf(p);
+      const isNear = i >= 0 && Math.abs(i - ci) <= 1;
+      if (i >= 0) p.el.style.left = `${i * W}px`;
+      p.el.hidden = !isNear;
+      if (isNear === near.has(p)) continue;
+      if (isNear) near.add(p); else near.delete(p);
+      for (const s of p.slots) {
+        if (isNear && !s.mounted) mountSlot(s);
+        else s.handle?.setVisible?.(isNear);
       }
+    }
+    for (const [i, d] of [...dotsEl.children].entries()) d.classList.toggle("on", i === ci);
+  }
+
+  function rebuild(): void {
+    active = pages.filter(p => !p.onlyWithIssues || hasIssues);
+    if (!current || !active.includes(current)) current = active[Math.min(index(), active.length - 1)] ?? active[0];
+    dotsEl.replaceChildren(...active.map((p, i) => {
+      const d = document.createElement("button");
+      d.type = "button";
+      d.className = p.onlyWithIssues ? "dot alert" : "dot";
+      d.setAttribute("aria-label", `${p.name} (page ${i + 1} of ${active.length})`);
+      d.addEventListener("click", () => goTo(i));
+      return d;
     }));
-    if (ok) lastOk = Date.now();
-    render();
+    setStrip(-index() * W);
+    layout();
   }
 
-  // --- Rendering -----------------------------------------------------------
+  let animation: Animation | null = null;
+
+  /** Move to page i. `from` is the strip's x now, if a drag left it mid-way. */
+  function goTo(i: number, from?: number): void {
+    const target = Math.max(0, Math.min(active.length - 1, i));
+    const start = from ?? -index() * W;
+    const hop = Math.abs(target - index());
+    current = active[target];
+    layout();
+    const end = -target * W;
+    animation?.cancel();
+    setStrip(end);
+    // Slide one page at a time; a jump across pages (a dot, the idle return) cuts.
+    if (start !== end && hop <= 1) {
+      animation = strip.animate(
+        [{ transform: `translateX(${start}px)` }, { transform: `translateX(${end}px)` }],
+        { duration: SWIPE_MS, easing: "ease-out" },
+      );
+    }
+  }
+
+  // --- Swipe -------------------------------------------------------------------
+  interface Touch { readonly id: number; readonly x: number; readonly y: number; readonly t: number; dragging: boolean }
+  let touch: Touch | null = null;
+  let swallowClick = false;
+  let lastTouch = Date.now();
+
+  pager.addEventListener("pointerdown", e => {
+    lastTouch = Date.now();
+    if (touch || (e.target instanceof Element && e.target.closest("#dots"))) return;
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, dragging: false };
+  });
+
+  pager.addEventListener("pointermove", e => {
+    if (!touch || e.pointerId !== touch.id) return;
+    const dx = e.clientX - touch.x;
+    if (!touch.dragging) {
+      if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(e.clientY - touch.y)) return;
+      touch.dragging = true;
+      animation?.cancel();
+      pager.setPointerCapture(e.pointerId);
+    }
+    const ci = index();
+    const edge = (dx > 0 && ci === 0) || (dx < 0 && ci === active.length - 1);
+    setStrip(-ci * W + (edge ? dx / 3 : dx));   // resist past the ends
+  });
+
+  function release(e: PointerEvent, cancelled: boolean): void {
+    if (!touch || e.pointerId !== touch.id) return;
+    const t = touch;
+    touch = null;
+    if (!t.dragging) return;
+    swallowClick = true;           // the swipe's pointerup mustn't also tap a tile
+    const dx = cancelled ? 0 : e.clientX - t.x;
+    const v = dx / Math.max(1, e.timeStamp - t.t);
+    const ci = index();
+    const step = dx < -W / 4 || v < -FLICK_PX_PER_MS ? 1 : dx > W / 4 || v > FLICK_PX_PER_MS ? -1 : 0;
+    const edge = (dx > 0 && ci === 0) || (dx < 0 && ci === active.length - 1);
+    goTo(ci + step, -ci * W + (edge ? dx / 3 : dx));
+  }
+  pager.addEventListener("pointerup", e => release(e, false));
+  pager.addEventListener("pointercancel", e => release(e, true));
+
+  pager.addEventListener("click", e => {
+    if (swallowClick) {
+      swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    // The warning chip links to warnings.html; here that page is in the strip.
+    const link = e.target instanceof Element ? e.target.closest("a[href$='warnings.html']") : null;
+    const warnings = active.findIndex(p => p.onlyWithIssues);
+    if (link && warnings >= 0) {
+      e.preventDefault();
+      goTo(warnings);
+    }
+  }, true);
+
+  window.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") goTo(index() + 1);
+    if (e.key === "ArrowLeft") goTo(index() - 1);
+  });
+
+  const homeAfterS = Number(config["KIOSK_HOME_AFTER_S"] ?? "120");
+  if (Number.isFinite(homeAfterS) && homeAfterS > 0) {
+    setInterval(() => {
+      if (index() !== 0 && !touch && Date.now() - lastTouch > homeAfterS * 1000) goTo(0);
+    }, 5000);
+  }
+
+  // --- Page furniture: clocks, date, the Garage ring, Weather's place -------------
   const pad = (n: number): string => String(n).padStart(2, "0");
-  const fmtDay = (d: Date): string =>
-    d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-
-  function renderClock(): void {
+  const clocks = [...document.querySelectorAll<HTMLElement>("[data-clock]")];
+  const dates = [...document.querySelectorAll<HTMLElement>("[data-date]")];
+  const setText = (el: HTMLElement, text: string): void => {
+    if (el.textContent !== text) el.textContent = text;   // DOM writes only on change
+  };
+  function tick(): void {
     const now = new Date();
-    byId("clock").textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    byId("date").textContent = fmtDay(now);
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const day = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    for (const c of clocks) setText(c, time);
+    for (const d of dates) setText(d, day);
   }
+  tick();
+  setInterval(tick, 1000);
 
-  function timeHtml(t: number, idx: number, now: number): string {
-    const mins = Math.floor((t - now) / 60_000);
-    if (mins <= 0) return `<span class="t due">due</span>`;
-    return `<span class="t${idx ? " later" : ""}">${mins}<small>min</small></span>`;
-  }
+  const place = document.querySelector<HTMLElement>("[data-weather-place]");
+  const weather = window.KioskTiles?.weather;
+  if (place && weather) place.textContent = weather.settings(config).place;
 
-  function render(): void {
-    const now = Date.now();
-    const html = DIRECTIONS.map((dir, i) => {
-      const a = arrivals.get(i);
-      const upcoming = a ? a.times.filter(t => t - now > -30_000).slice(0, SHOW) : [];
-      const times = upcoming.length
-        ? upcoming.map((t, idx) => timeHtml(t, idx, now)).join("")
-        : `<span class="none">${a ? "no buses due" : "loading…"}</span>`;
-      const stop = a ? `from ${a.stop.name}` : "";
-      return `<div class="dir">
-        <div class="head"><span class="route">${LINE}</span><span class="to">${dir.to}</span></div>
-        <div class="times">${times}</div>
-        <div class="stop">${stop}</div>
-      </div>`;
-    }).join("");
-    byId("dirs").innerHTML = html;
+  // Garage's bezel ring: a 300° arc (1183 of the 1420px circumference) filled to the
+  // Taycan's battery level, which the taycan tile announces as "kiosk:value".
+  const ring = document.querySelector<SVGCircleElement>("[data-ring]");
+  const RING_ARC = 1183;
+  const LOW_PERCENT = 20;
+  let ringShown = "";
+  window.addEventListener("kiosk:value", e => {
+    if (!ring || e.detail.name !== "taycan.battery") return;
+    const v = e.detail.value;
+    const dash = v === null ? 0 : Math.round(RING_ARC * Math.max(0, Math.min(100, v)) / 100);
+    const key = `${dash}/${v !== null && v <= LOW_PERCENT}`;
+    if (key === ringShown) return;
+    ringShown = key;
+    ring.setAttribute("stroke-dasharray", `${dash} 1420`);
+    ring.classList.toggle("low", v !== null && v <= LOW_PERCENT);
+  });
 
-    // One status line: staleness wins, otherwise any closure we're routing around.
-    const status = byId("status");
-    const stale = lastOk !== 0 && now - lastOk > STALE_AFTER_MS;
-    const skippedUntil = [...arrivals.values()]
-      .flatMap(a => a.skipped)
-      .map(s => closed.get(s.id))
-      .find((d): d is Date => d !== undefined);
-    status.className = stale ? "stale" : "closure";
-    status.textContent = stale
-      ? `TfL data stale (last ${new Date(lastOk).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })})`
-      : skippedUntil
-        ? `Ellington St stop closed until ${skippedUntil.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
-        : "";
-  }
+  // --- Start -------------------------------------------------------------------
+  const health = window.KioskHealth;
+  const anyIssues = (r: KioskHealthReport): boolean => r.sources.some(s => s.issues.length > 0);
+  if (health) hasIssues = anyIssues(health.report());
+  window.addEventListener("kiosk:health", e => {
+    const next = anyIssues(e.detail);
+    if (next === hasIssues) return;
+    hasIssues = next;
+    rebuild();
+  });
 
-  // --- Main loop -----------------------------------------------------------
-  async function start(): Promise<void> {
-    renderClock();
-    render();
-    await refreshClosures();
-    await refreshArrivals();
-    setInterval(() => void refreshArrivals(), ARRIVALS_EVERY_MS);
-    setInterval(() => void refreshClosures().then(render), CLOSURES_EVERY_MS);
-    setInterval(() => { renderClock(); render(); }, 1000);
-  }
-  // Warning chip (tiles/warnings.ts). It sits at the top until the Home page from the
-  // design system replaces this one; there it goes in the caption line.
-  const warningsEl = document.getElementById("warnings");
-  const warningsTile = window.KioskTiles?.["warnings"];
-  if (warningsEl && warningsTile) warningsTile.mount(warningsEl, { config: window.KIOSK_CONFIG ?? {}, zone: "caption" });
-
-  void start();
+  const start = location.hash.slice(1);
+  rebuild();
+  const first = active.findIndex(p => p.name === start);
+  if (first > 0) goTo(first);
 })();

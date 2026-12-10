@@ -4,28 +4,121 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=480, height=480, user-scalable=no">
 <title>Kiosk</title>
+<!-- The dashboard: swipeable pages from the design system (src/index.ts). Each
+     .slot with data-tile mounts that tile in its data-zone when its page is
+     on screen or next to it. Open index.html#garage to start on a page. -->
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/screen.css">
-<link rel="stylesheet" href="tiles/warnings.css">
+<link rel="stylesheet" href="tiles/bus.css">
+<link rel="stylesheet" href="tiles/tube.css">
+<link rel="stylesheet" href="tiles/taycan.css">
+<link rel="stylesheet" href="tiles/chargers.css">
+<link rel="stylesheet" href="tiles/monimoto.css">
 <link rel="stylesheet" href="tiles/weather.css">
+<link rel="stylesheet" href="tiles/wirelesstag.css">
+<link rel="stylesheet" href="tiles/warnings.css">
+<link rel="stylesheet" href="warnings.css">
 <link rel="stylesheet" href="index.css">
 <!-- Written from KIOSK_* env vars by entrypoint.sh; absent when opened from a checkout. -->
 <script src="config.js"></script>
 <script src="health.js"></script>
-<script src="tiles/warnings.js"></script>
+<script src="tiles/bus.js"></script>
+<script src="tiles/tube.js"></script>
+<script src="tiles/taycan.js"></script>
+<script src="tiles/chargers.js"></script>
+<script src="tiles/monimoto.js"></script>
 <script src="tiles/weather.js"></script>
+<script src="tiles/wirelesstag.js"></script>
+<script src="tiles/warnings.js"></script>
 </head>
 <body>
-<div id="face">
-  <div id="weather"></div>
-  <div id="clock">--:--</div>
-  <div id="date"></div>
-  <div id="dirs"></div>
-</div>
-<div id="status"></div>
-<div id="warnings" hidden></div>
+<div id="pager">
+  <div id="strip">
 
-<script src="index-weather.js"></script>
+    <section class="page" data-page="home">
+      <div class="cap inline">
+        <span class="clock" data-clock></span>
+        <span class="divider"></span>
+        <div class="slot weather-cap" data-tile="weather" data-zone="cap"></div>
+      </div>
+      <div class="hero"><div class="slot" data-tile="bus" data-zone="hero"></div></div>
+      <div class="pair">
+        <div class="slot" data-tile="tube" data-zone="pair"></div>
+        <div class="slot" data-tile="taycan" data-zone="pair"></div>
+      </div>
+      <div class="caption">
+        <div class="slot chip" data-tile="warnings" data-zone="caption"></div>
+        <div class="date" data-date></div>
+      </div>
+    </section>
+
+    <section class="page" data-page="travel">
+      <div class="cap">
+        <div class="cap-title">TRAVEL</div>
+        <div class="cap-sub">live · <span data-clock></span></div>
+      </div>
+      <div class="hero"><div class="slot" data-tile="bus" data-zone="hero" data-variant="detail"></div></div>
+      <div class="pair">
+        <div class="slot" data-tile="tube" data-zone="pair" data-tube-line="0"></div>
+        <div class="slot" data-tile="tube" data-zone="pair" data-tube-line="1"></div>
+      </div>
+    </section>
+
+    <section class="page" data-page="garage">
+      <svg class="ring" width="480" height="480" viewBox="0 0 480 480" role="img" aria-label="Taycan battery">
+        <circle class="track" cx="240" cy="240" r="226" stroke-dasharray="1183 1420" transform="rotate(120 240 240)"></circle>
+        <circle class="fill" cx="240" cy="240" r="226" stroke-dasharray="0 1420" transform="rotate(120 240 240)" data-ring></circle>
+      </svg>
+      <div class="cap">
+        <div class="cap-title">TAYCAN</div>
+      </div>
+      <div class="hero"><div class="slot" data-tile="taycan" data-zone="hero"></div></div>
+      <div class="pair">
+        <div class="slot" data-tile="chargers" data-zone="pair"></div>
+        <div class="slot" data-tile="monimoto" data-zone="pair"></div>
+      </div>
+    </section>
+
+    <section class="page" data-page="weather">
+      <div class="cap">
+        <div class="cap-title">WEATHER</div>
+        <div class="cap-sub" data-weather-place></div>
+      </div>
+      <div class="hero tall"><div class="slot" data-tile="weather" data-zone="hero"></div></div>
+    </section>
+
+    <section class="page" data-page="house">
+      <div class="cap">
+        <div class="cap-title">HOUSE</div>
+        <div class="cap-sub">temperatures</div>
+      </div>
+      <div class="hero"><div class="slot" data-tile="wirelesstag" data-zone="hero"></div></div>
+    </section>
+
+    <!-- Only in the strip while some source has an issue (see src/warnings.ts). -->
+    <section class="page" data-page="warnings" data-when="issues">
+      <header id="cap">
+        <div class="cap-title">WARNINGS</div>
+        <div id="counts"></div>
+      </header>
+      <main id="list"></main>
+      <section id="detail" hidden>
+        <div class="head">
+          <span id="detail-title"></span>
+          <button id="detail-close" type="button" aria-label="Close">×</button>
+        </div>
+        <p id="detail-text"></p>
+        <p id="detail-facts"></p>
+        <div id="detail-fix"></div>
+      </section>
+      <div id="empty" hidden>All sources OK</div>
+      <footer id="caption"></footer>
+    </section>
+
+  </div>
+  <nav id="dots" aria-label="Pages"></nav>
+</div>
+<script src="warnings.js"></script>
 <script src="index.js"></script>
 </body>
 </html>

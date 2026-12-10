@@ -1,6 +1,7 @@
-// Warnings page (www/warnings.html): every issue from window.KioskHealth, worst
-// first, with what to do about it. Tap a row for details. Until the swipeable
-// pager exists, this is its own page; the warnings tile links here.
+// Warnings page: every issue from window.KioskHealth, worst first, with what to
+// do about it. Tap a row for details. Runs on the dashboard (index.html), where
+// the page joins the strip while there are issues, and on the standalone
+// warnings.html, where the warnings tile's link lands outside the dashboard.
 (() => {
   const health = window.KioskHealth;
 

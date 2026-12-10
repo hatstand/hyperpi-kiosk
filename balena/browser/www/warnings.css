@@ -52,7 +52,7 @@
   overflow-y: auto;
 }
 
-.row {
+#list .row {
   box-sizing: border-box;
   display: flex;
   flex: none;
@@ -68,22 +68,22 @@
   border-radius: var(--cell-radius);
 }
 
-.row.needs-you {
+#list .row.needs-you {
   background: var(--bad-bg);
 }
 
-.row .bar {
+#list .row .bar {
   flex: none;
   width: 4px;
   background: var(--warn);
   border-radius: 2px;
 }
 
-.row.needs-you .bar {
+#list .row.needs-you .bar {
   background: var(--bad);
 }
 
-.row .body {
+#list .row .body {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -91,24 +91,24 @@
   min-width: 0;
 }
 
-.row .meta {
+#list .row .meta {
   font-size: 11px;
   color: var(--muted);
 }
 
-.row .title,
-.row .fix {
+#list .row .title,
+#list .row .fix {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.row .title {
+#list .row .title {
   font-size: 14px;
   font-weight: bold;
 }
 
-.row .fix {
+#list .row .fix {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--secondary);

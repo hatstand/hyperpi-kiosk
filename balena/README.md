@@ -17,7 +17,7 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `docker-compose.yml` | `touch` and `browser` services (both privileged) |
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
-| `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
+| `browser/www/index.html` | Default page: the swipeable dashboard (`browser/src/index.ts`). Pages Home, Travel, Garage, Weather and House, plus Warnings while any source has an issue. Each page mounts tiles from `browser/src/tiles/`. The 153 bus tile (`tiles/bus.ts`) falls back to the next stop while Ellington St is closed; its stops are set in `DIRECTIONS` |
 | `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `browser/src/tiles/weather.ts` | Weather tile (Open-Meteo, no key): `cap` strip on the bus page, `hero` on `weather.html` |
@@ -126,9 +126,17 @@ balena push <org>/<fleet> --source .
 ```
 
 Set `KIOSK_URL` (a fleet or device environment variable) to show a different page. It
-defaults to the built-in bus dashboard (`file:///srv/index.html`); the touch test is at
+defaults to the dashboard (`file:///srv/index.html`); the touch test is at
 `file:///srv/touch-test.html`. `COG_PLATFORM_PARAMS` passes `--platform-params`
 through to Cog.
+
+The dashboard's pages swipe left and right; the dots at the bottom also take a tap.
+Only the current page and its neighbours are displayed, and tiles on other pages
+pause their drawing. `KIOSK_PAGES` picks which pages to show, as a comma-separated
+list from `home,travel,garage,weather,house` (default all). After
+`KIOSK_HOME_AFTER_S` seconds without a touch the dashboard returns to Home
+(default 120; `0` turns this off). Travel's two tube cells show the first two lines
+of `KIOSK_TUBE_LINES`. Add `#garage` (or any page name) to the URL to open on that page.
 
 ### Page and tile settings
 
@@ -220,9 +228,9 @@ password, and a captcha if Porsche wants one, then sets these `data` service var
 | `PORSCHE_POLL_MINUTES` | optional, default 15; set it yourself in the dashboard |
 
 The tile `browser/src/tiles/taycan.ts` (`KioskTiles.taycan`, all three zones) shows it,
-and `browser/www/taycan.html` previews it; with no dashboard pages yet, set `KIOSK_URL` to
-`file:///srv/taycan.html` to see it on the screen. The tile also sends `kiosk:value`
-events (`taycan.battery`) for the bezel arc.
+and `browser/www/taycan.html` previews it. The dashboard shows it on Home (pair) and
+Garage (hero). The tile also sends `kiosk:value` events (`taycan.battery`), which
+drive Garage's bezel ring.
 
 The service keeps the rotated token in the `data` volume. If `/porsche` reports
 `login_needed`, run `kiosk-creds login porsche` again.
