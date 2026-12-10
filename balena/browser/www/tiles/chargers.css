@@ -89,6 +89,11 @@
   border: 2px solid var(--dot-off);
 }
 
+/* In service, but the feed doesn't say whether it's free. */
+.chargers-tile .dot.unk {
+  border: 2px solid var(--secondary);
+}
+
 .chargers-tile .count {
   width: 54px;
   font-size: 20px;

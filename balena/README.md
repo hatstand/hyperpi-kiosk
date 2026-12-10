@@ -20,7 +20,7 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
-| `browser/src/tiles/chargers.ts` | EV charger tile: live free/total chargers from OCPI open-data feeds and Google Places. Mounts into `hero`, `pair` or `cap` zones |
+| `browser/src/tiles/chargers.ts` | EV charger tile: live free/total chargers from OCPI open-data feeds, OEVM and Google Places. Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
@@ -206,6 +206,18 @@ feeds need personal keys:
   `Authorization: Token <token>`; `evses` limits a site to specific EVSE uids or ids;
   `minKw` skips slower EVSEs (e.g. `50` for rapid DC only).
 - `KIOSK_EV_EVERY_S`: OCPI poll interval, default 120.
+
+Without keys, a site can be `{"name", "oevm", "minKw"?}`, read from
+[OEVM](https://github.com/MCRDavid/OEVM), which collects about 50 operators' feeds and
+republishes statuses hourly on GitHub Pages. `oevm` is the 16-hex-digit key of the
+location's detail file (`data/loc/<first two>/<key>.json`, a truncated SHA-256 of OEVM's
+location id). The tile reads that file plus the hourly status shard `data/live/<first
+two>.json`, combines them the way OEVM's own map does, and shows the time the statuses were
+read. `KIOSK_EV_OEVM_EVERY_S` (default 900) sets how often it checks, and
+`KIOSK_EV_OEVM_URL` overrides the data folder. Operator data is used under the Open
+Government Licence; OEVM lists each operator's attribution. A `working` status (in
+service, availability not published) is shown as a hollow light dot and doesn't count as
+free.
 
 Source London (TotalEnergies) has no public feed, so a site can instead be
 `{"name", "placeId", "minKw"?}`, read from the Google Places API (New) `evChargeOptions`

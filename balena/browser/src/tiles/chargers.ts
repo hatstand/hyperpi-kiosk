@@ -1,9 +1,12 @@
 // EV charger availability tile.
 //
-// Two kinds of source, mixed freely in one list:
+// Three kinds of source, mixed freely in one list:
 //  - OCPI 2.2.1 open-data feeds, which the Public Charge Point Regulations 2023
 //    require UK operators to publish for free. Each site is fetched with OCPI's
 //    "get one Location" call ({locations_url}/{location_id}), not a whole network.
+//  - OEVM (github.com/MCRDavid/OEVM), which collects those feeds for ~50 UK
+//    operators and republishes statuses hourly as static files: no keys, but up to
+//    about an hour old. Operator data is used under the Open Government Licence.
 //  - Google Places (New) evChargeOptions, for networks with no usable feed (Source
 //    London / TotalEnergies). It's billed per call, so it's polled slowly, inside a
 //    monthly budget, and only during waking hours.
@@ -21,8 +24,12 @@
 //     }
 //   or Google Places:
 //     { "name": "Source London, Ellington St", "placeId": "ChIJ…", "minKw": 0 }
+//   or OEVM, by the location key of its detail file (data/loc/<2>/<key>.json):
+//     { "name": "Holloway Rd hub", "oevm": "0123456789abcdef", "minKw": 50 }
 //
 //   KIOSK_EV_EVERY_S          OCPI poll interval in seconds (default 120)
+//   KIOSK_EV_OEVM_EVERY_S     OEVM poll interval in seconds (default 900; it updates hourly)
+//   KIOSK_EV_OEVM_URL         OEVM data folder (default https://mcrdavid.github.io/OEVM/data)
 //   KIOSK_EV_GOOGLE_KEY       Places API key (restrict it to the Places API)
 //   KIOSK_EV_GOOGLE_BUDGET    Places calls per month across all Google sites (default
 //                             950, just under the 1,000 free Enterprise + Atmosphere calls)
@@ -31,7 +38,8 @@
 // Styles: www/tiles/chargers.css (with css/tokens.css). A page that mounts this
 // tile links both. Pi Zero 2: DOM writes only on change.
 
-type EvState = "free" | "busy" | "down";
+/** "unk": in service, but whether it's free isn't published (OEVM "working"). */
+type EvState = "free" | "busy" | "down" | "unk";
 
 interface EvSite {
   name?: string;
@@ -40,16 +48,18 @@ interface EvSite {
   evses?: string[];
   minKw?: number;
   placeId?: string;
+  oevm?: string;
 }
 
 interface EvSummary {
   free: number;
   busy: number;
   down: number;
+  unk: number;
   total: number;
   maxKw: number;
   evses: EvState[];
-  /** Google only: when the availability was last updated upstream (ms), else 0. */
+  /** Google and OEVM: when the availability was read upstream (ms), else 0. */
   at: number;
   /** Google only: connectors with no live data. */
   unknown: number;
@@ -67,6 +77,7 @@ interface KioskTileRegistry {
     _summarise(site: EvSite, loc: OcpiLocation | undefined): EvSummary;
     _summariseGoogle(site: EvSite, place: PlacesPlace | undefined): EvSummary;
     _googleEveryMs(config: KioskConfig, nGoogle: number): number;
+    _summariseOevm(site: EvSite, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary;
   };
 }
 
@@ -81,6 +92,7 @@ interface KioskTileRegistry {
     OUTOFORDER: "down",
     INOPERATIVE: "down",
     UNKNOWN: "down",
+    WORKING: "unk",
     PLANNED: null,
     REMOVED: null,
   };
@@ -105,6 +117,8 @@ interface KioskTileRegistry {
       const site: EvSite = {};
       const name = str(v["name"]), url = str(v["url"]), token = str(v["token"]);
       const placeId = str(v["placeId"]), minKw = num(v["minKw"]);
+      const oevm = str(v["oevm"])?.toLowerCase();
+      if (oevm !== undefined && /^[0-9a-f]{16}$/.test(oevm)) site.oevm = oevm;
       if (name !== undefined) site.name = name;
       if (url !== undefined) site.url = url;
       if (token !== undefined) site.token = token;
@@ -112,18 +126,19 @@ interface KioskTileRegistry {
       if (minKw !== undefined) site.minKw = minKw;
       const evses = v["evses"];
       if (Array.isArray(evses)) site.evses = evses.filter((x): x is string => typeof x === "string");
-      if (site.url || site.placeId) sites.push(site);
+      if (site.url || site.placeId || site.oevm) sites.push(site);
     }
     return sites;
   }
 
-  const empty = (): EvSummary => ({ free: 0, busy: 0, down: 0, total: 0, maxKw: 0, evses: [], at: 0, unknown: 0 });
+  const empty = (): EvSummary => ({ free: 0, busy: 0, down: 0, unk: 0, total: 0, maxKw: 0, evses: [], at: 0, unknown: 0 });
 
   // Peak power of an EVSE in kW, from its connectors.
   function evseKw(evse: OcpiEvse): number {
     let w = 0;
     for (const c of evse.connectors ?? []) {
       const p = c.max_electric_power
+        || (c.max_kw ? c.max_kw * 1000 : 0)
         || (c.max_voltage && c.max_amperage
           ? c.max_voltage * c.max_amperage * (c.power_type === "AC_3_PHASE" ? 3 : 1)   // OCPI voltage is line-to-neutral
           : 0);
@@ -172,6 +187,47 @@ interface KioskTileRegistry {
       if (t > out.at) out.at = t;
     }
     return out;
+  }
+
+  // An OEVM detail file with the hourly status refresh laid over it, the way OEVM's own
+  // map does (site/assets/js/live.js withLiveStatuses): a refresh counts only when it's
+  // newer than the detail file and for the same operator, and EVSEs are matched by
+  // position when the lists line up, else by a uid that's unique in both. at is when the
+  // statuses were read from the operator's feed.
+  function summariseOevm(site: EvSite, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary {
+    const loc = detail?.location;
+    if (!loc) return empty();
+    let evses: OcpiEvse[] = loc.evses ?? [];
+    let at = Date.parse(detail.fetched_at ?? "") || 0;
+    const entry = site.oevm && live?.schema_version === 1 && live.locations ? live.locations[site.oevm] : undefined;
+    const liveAt = Date.parse(entry?.fetched_at ?? "") || 0;
+    const sameOperator = !loc.provenance?.source_id || entry?.operator === loc.provenance.source_id;
+    if (entry && Array.isArray(entry.evses) && !detail.sent_copy && liveAt > at && sameOperator) {
+      const fresh = entry.evses;
+      const count = (l: { uid?: string }[]): Map<string | undefined, number> => {
+        const m = new Map<string | undefined, number>();
+        for (const e of l) m.set(e.uid, (m.get(e.uid) ?? 0) + 1);
+        return m;
+      };
+      const inDetail = count(evses), inLive = count(fresh);
+      const byUid = new Map(fresh.map(e => [e.uid, e]));
+      const sameOrder = fresh.length === evses.length && evses.every((e, i) => e.uid === fresh[i]?.uid);
+      evses = evses.map((e, i) => {
+        const unique = inDetail.get(e.uid) === 1 && inLive.get(e.uid) === 1;
+        const read = sameOrder ? fresh[i] : unique ? byUid.get(e.uid) : undefined;
+        return { ...e, status: read?.status ?? "unknown" };
+      });
+      at = liveAt;
+    }
+    const out = summarise(site, { evses });
+    out.at = at;
+    return out;
+  }
+
+  async function getJson<T>(url: string): Promise<T> {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
+    return await r.json() as T;
   }
 
   async function fetchGoogle(site: EvSite & { placeId: string }, key: string): Promise<PlacesPlace> {
@@ -286,6 +342,10 @@ interface KioskTileRegistry {
     const key = config["KIOSK_EV_GOOGLE_KEY"];
     const all = parseSites(config["KIOSK_EV_SITES"]);
     const sites = all.filter(s => !s.placeId || key);
+    const oevmBase = (config["KIOSK_EV_OEVM_URL"] ?? "https://mcrdavid.github.io/OEVM/data").replace(/\/+$/, "");
+    const oevmMs = Math.max(60, Number(config["KIOSK_EV_OEVM_EVERY_S"]) || 900) * 1000;
+    // Detail files change once a day; keep each for six hours.
+    const details = new Map<string, { at: number; detail: OevmDetail }>();
     if (sites.length < all.length) console.warn("chargers: Google sites skipped, KIOSK_EV_GOOGLE_KEY not set");
     const ocpiMs = Math.max(30, Number(config["KIOSK_EV_EVERY_S"]) || 120) * 1000;
     const nGoogle = sites.filter(s => s.placeId).length;
@@ -300,7 +360,19 @@ interface KioskTileRegistry {
       try {
         let sum: EvSummary;
         let staleMs: number;
-        if (s.placeId && key) {
+        if (s.oevm) {
+          const shard = s.oevm.slice(0, 2);
+          let d = details.get(s.oevm);
+          if (!d || Date.now() - d.at > 6 * 3600_000) {
+            d = { at: Date.now(), detail: await getJson<OevmDetail>(`${oevmBase}/loc/${shard}/${s.oevm}.json`) };
+            details.set(s.oevm, d);
+          }
+          sum = summariseOevm(s, d.detail, await getJson<OevmLiveShard>(`${oevmBase}/live/${shard}.json`));
+          // Stale by the data's own age: OEVM refreshes hourly, so allow three hours.
+          p.results[i] = { ...sum, ok: sum.at || Date.now(), staleMs: 3 * 3600_000 };
+          notify();
+          return;
+        } else if (s.placeId && key) {
           sum = summariseGoogle(s, await fetchGoogle({ ...s, placeId: s.placeId }, key));
           staleMs = 2.5 * googleMs + offHoursMs;
         } else if (s.url) {
@@ -311,7 +383,7 @@ interface KioskTileRegistry {
         }
         p.results[i] = { ...sum, ok: Date.now(), staleMs };
       } catch (e) {
-        console.warn("chargers: fetch failed", s.name ?? s.url ?? s.placeId, e);   // keep the previous answer
+        console.warn("chargers: fetch failed", s.name ?? s.url ?? s.placeId ?? s.oevm, e);   // keep the previous answer
       }
       notify();
     }
@@ -320,7 +392,7 @@ interface KioskTileRegistry {
     sites.forEach((s, i) => {
       void refresh(i);   // once at start, so a restart shows something straight away
       if (!s.placeId) {
-        setInterval(() => void refresh(i), ocpiMs);
+        setInterval(() => void refresh(i), s.oevm ? oevmMs : ocpiMs);
       } else {
         // Budgeted interval, waking hours only, staggered so calls don't bunch up.
         setTimeout(() => setInterval(() => { if (inHours(config, new Date())) void refresh(i); }, googleMs),
@@ -353,5 +425,5 @@ interface KioskTileRegistry {
     },
   };
 
-  (window.KioskTiles ??= {}).chargers = { ...tile, _summarise: summarise, _summariseGoogle: summariseGoogle, _googleEveryMs: googleEveryMs };
+  (window.KioskTiles ??= {}).chargers = { ...tile, _summarise: summarise, _summariseGoogle: summariseGoogle, _googleEveryMs: googleEveryMs, _summariseOevm: summariseOevm };
 })();

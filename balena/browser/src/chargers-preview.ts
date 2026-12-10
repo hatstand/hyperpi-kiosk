@@ -5,7 +5,18 @@
     uid, evse_id: uid, status,
     connectors: [{ id: "1", standard: "IEC_62196_T2_COMBO", power_type: "DC", max_electric_power: kw * 1000 }],
   });
-  const MOCK: Record<string, OcpiEnvelope<OcpiLocation> | PlacesPlace> = {
+  const KEY = "0123456789abcdef";
+  const hourAgo = new Date(Date.now() - 50 * 60_000).toISOString();
+  const MOCK: Record<string, OcpiEnvelope<OcpiLocation> | PlacesPlace | OevmDetail | OevmLiveShard> = {
+    [`https://mcrdavid.github.io/OEVM/data/loc/01/${KEY}.json`]: {
+      fetched_at: new Date(Date.now() - 10 * 3600_000).toISOString(),
+      location: { id: "op:1", provenance: { source_id: "op" }, evses: [
+        { uid: "A", status: "available", connectors: [{ max_kw: 7 }] },
+        { uid: "B", status: "available", connectors: [{ max_kw: 7 }] },
+        { uid: "C", status: "working", connectors: [{ max_kw: 7 }] }] } },
+    "https://mcrdavid.github.io/OEVM/data/live/01.json": { schema_version: 1, locations: {
+      [KEY]: { operator: "op", fetched_at: hourAgo, evses: [
+        { uid: "A", status: "charging" }, { uid: "B", status: "available" }, { uid: "C", status: "working" }] } } },
     "mock://hub": { data: { id: "hub", evses: [
       evse("H1", "CHARGING", 150), evse("H2", "AVAILABLE", 150), evse("H3", "AVAILABLE", 150),
       evse("H4", "OUTOFORDER", 150), evse("H5", "AVAILABLE", 22)] } },
@@ -24,8 +35,8 @@
     KIOSK_EV_SITES: JSON.stringify([
       { name: "Source London, Ellington St", placeId: "mock-sl" },
       { name: "Holloway Rd rapid hub", url: "mock://hub", minKw: 50 },
+      { name: "Liverpool Rd lamp posts", oevm: KEY },
       { name: "Ellington St lamp posts", url: "mock://street" },
-      { name: "Supermarket car park", url: "mock://retail" },
     ]),
   };
   const tile = window.KioskTiles?.chargers;
