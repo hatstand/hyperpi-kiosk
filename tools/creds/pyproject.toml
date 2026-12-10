@@ -1,0 +1,58 @@
+[project]
+name = "kiosk-creds"
+version = "0.1.0"
+description = "Log in to the kiosk's services on your computer and store the credentials in balena"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.29",
+    "pyporscheconnectapi-bartolije==1.0.4",
+    "typer>=0.29",
+]
+
+[project.scripts]
+kiosk-creds = "kiosk_creds:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.3.0",
+]
+
+[tool.uv]
+package = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812",  # conflicts with the formatter
+    "D203",    # incompatible with D211
+    "D213",    # incompatible with D212
+    "D100", "D101", "D102", "D103", "D104", "D105", "D107",  # docstrings where they help, not everywhere
+    "TRY003",  # messages built at the raise site are clearer here
+    "TC",      # flake8-type-checking: no `if TYPE_CHECKING:` import shuffling
+    "T201",    # no print(); output goes through rich, but tests may print
+    "CPY001",  # the repo LICENSE covers every file
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "ANN401", "SLF001", "S105", "S106", "INP001"]
+
+[tool.ty.rules]
+all = "error"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pytest]
+testpaths = ["tests"]

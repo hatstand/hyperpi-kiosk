@@ -2,9 +2,9 @@
 
 Reads every tag on the account's selected Tag Manager with one call to the
 cloud JSON API (ethClient.asmx/GetTagList), authenticated with an OAuth2
-access token. Get the token once on a laptop with
-``../tools/wirelesstag_login.py`` and set it as a balena device variable, so
-the account password never reaches the kiosk.
+access token. ``kiosk-creds login wirelesstag`` (tools/creds), run once on a
+laptop, gets the token and sets it as a balena variable, so the account
+password never reaches the kiosk.
 
 Settings (balena device variables on the ``data`` service):
 
@@ -80,7 +80,7 @@ class WirelessTag(Provider):
     name = "wirelesstag"
     label = "Wireless Tag"
     creds_service = "wirelesstag"
-    token_var = "WIRELESSTAG_TOKEN"  # noqa: S105 - a variable name, not a secret
+    issued_at_var = "WIRELESSTAG_TOKEN_ISSUED_AT"
     interval = 300  # tags themselves report every 10 minutes by default
 
     def __init__(self, token: str, host: str, wanted: list[str]) -> None:
@@ -108,7 +108,7 @@ class WirelessTag(Provider):
             if e.code in (401, 403) or "authenticat" in detail or "sign in" in detail:
                 raise ProviderError(
                     "login_needed",
-                    "Wireless Tag token rejected; run tools/wirelesstag_login.py again",
+                    "Wireless Tag token rejected; run kiosk-creds login wirelesstag again",
                     retry_after=1800,
                 ) from None
             raise

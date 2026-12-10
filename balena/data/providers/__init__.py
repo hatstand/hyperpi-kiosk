@@ -128,9 +128,10 @@ class Provider:
     interval: int = 300  # seconds between polls
     # The tools/creds service that logs in to this source, if any. Login
     # problems then suggest `kiosk-creds login <creds_service>`, and the
-    # <TOKEN_VAR>_ISSUED_AT variable the CLI sets is reported as auth detail.
+    # variable named by issued_at_var, which the CLI sets at login, is reported
+    # as auth detail.
     creds_service: str | None = None
-    token_var: str | None = None
+    issued_at_var: str | None = None
     # Data older than this is stale. Defaults to three poll intervals.
     stale_after: int | None = None
 
