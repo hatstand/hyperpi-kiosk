@@ -1,0 +1,38 @@
+# Tool settings for the data sidecar. Runtime dependencies are pinned in
+# requirements.txt (installed into the image); dev tools in requirements-dev.txt.
+#
+#   uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
+#   uv run --no-project ruff check && uv run --no-project ruff format --check
+#   uv run --no-project ty check && uv run --no-project pytest
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D",       # docstrings where they help, not on every function
+    "COM812",  # conflicts with the formatter
+    "ISC001",  # conflicts with the formatter
+    "S104",    # binding addresses are deliberate
+    "T201",    # porsche-login.py is a CLI that prints
+    "CPY001",  # no per-file copyright headers in this repo
+    "EM101",   # short literal exception messages are fine
+    "TRY003",  # ditto
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "PLR2004", "INP001", "SLF001"]
+"porsche-login.py" = ["ASYNC250"]  # interactive prompts; nothing else runs meanwhile
+
+[tool.ty.environment]
+python = ".venv"
+python-version = "3.13"
+
+[tool.ty.rules]
+all = "error"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

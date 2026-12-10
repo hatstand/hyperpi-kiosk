@@ -56,6 +56,27 @@ npm run lint:css    # Stylelint + Prettier check on www/**/*.css
 npm run fix:css     # fix property order and formatting
 ```
 
+## Source health (warnings)
+
+`src/health.ts` sets `window.KioskHealth`, which merges the data sidecar's `/health`
+(see the sidecar section) with sources the page fetches itself, and fires a window
+`kiosk:health` event whenever the merged report changes (types in `src/types/health.d.ts`).
+Load `health.js` after `config.js` and before any tile.
+
+A tile that calls an API itself reports through a source:
+
+```ts
+const health = window.KioskHealth?.source({ source: "tfl", label: "TfL", staleAfterMs: 5 * 60_000 });
+health?.ok();                       // after each successful update
+health?.failed("HTTP 503");         // after each failed one; no secrets in the reason
+health?.issues([{ code: "budget_low", severity: "soon", title: "82% of monthly API budget" }]);
+```
+
+Every source gets the common checks: two failed updates in a row, data older than
+`staleAfterMs`, nothing since the page loaded. `issues()` adds the source's own (pass `[]`
+to clear). Severities: `soon` (degraded) and `needs_you` (broken until someone acts). A
+`fix` of `{ kind: "cli", service }` shows as `kiosk-creds login <service>`.
+
 ## Page styles: linted CSS files
 
 All styling is plain `.css` under `browser/www/`, linked from each page with
@@ -131,6 +152,36 @@ Providers read their settings and secrets from balena **device variables**, neve
 the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in them).
 A provider with missing settings is skipped. State that must survive restarts, such as
 rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
+
+### Health (`/health`)
+
+`/health` reports every provider's health for the kiosk's warnings page:
+
+```json
+{"checked_at": "…", "sources": [{"source": "porsche", "label": "Porsche Taycan",
+  "state": "needs_you", "last_ok_at": "…", "last_attempt_at": "…", "next_poll_at": "…",
+  "stale_after_s": 2700, "auth": {"issued_at": "…"},
+  "issues": [{"code": "login_needed", "severity": "needs_you", "title": "Porsche login expired",
+              "since": "…", "fix": {"kind": "cli", "service": "porsche"}}]}]}
+```
+
+`state` is `ok`, `starting`, `soon` (degraded) or `needs_you` (broken until someone acts).
+Every provider gets the common checks in `data/health.py`: the latest `ProviderError`
+(`login_needed` becomes needs-you with a `kiosk-creds login <creds_service>` fix), two or
+more failed polls in a row, and data older than `stale_after` (three intervals by default).
+A provider adds its own checks, such as a budget running low, by overriding
+`Provider.health()`. Only observed facts are reported: no service says when its refresh
+token expires, so a dead token appears as `login_needed` on the first refresh that fails.
+`auth.issued_at` comes from the `<TOKEN_VAR>_ISSUED_AT` variable that the credentials CLI sets.
+
+Lint, typecheck and test (CI runs the same):
+
+```sh
+cd balena/data
+uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
+uv run --no-project ruff format --check && uv run --no-project ruff check
+uv run --no-project ty check && uv run --no-project pytest
+```
 
 ### Porsche (Taycan battery)
 
