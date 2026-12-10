@@ -8,6 +8,7 @@ token that ``balena login`` (the balena CLI) saved, or BALENA_API_KEY.
 from __future__ import annotations
 
 import os
+import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,9 +71,29 @@ def find_token(env: Mapping[str, str] | None = None) -> str:
     raise BalenaError(msg)
 
 
+# Characters JavaScript's encodeURIComponent leaves alone, as balena's own SDKs use.
+URI_COMPONENT_SAFE = "~()*!'-_."
+
+
 def quote(value: str) -> str:
-    """Quote a string as an OData literal."""
-    return "'" + value.replace("'", "''") + "'"
+    """Quote a string as an OData literal, percent-encoded for the query string.
+
+    This is how balena's SDKs (pinejs-client) send literals: only the literal
+    is encoded, so a slug's "/" becomes %2F inside the quotes.
+    """
+    return "'" + urllib.parse.quote(value.replace("'", "''"), safe=URI_COMPONENT_SAFE) + "'"
+
+
+def odata_query(resource: str, filter_: str, select: str) -> str:
+    """Build ``resource?$filter=...&$select=...`` the way balena's API accepts it.
+
+    balena's OData parser rejects a percent-encoded ``%24filter`` and ``+`` for
+    spaces (what form encoding, such as httpx's ``params=``, produces), answering
+    400 "Malformed url". So the ``$`` names stay literal, operators and
+    navigation paths stay as they are, and only spaces become %20. String
+    literals were already encoded by quote().
+    """
+    return f"{resource}?$filter={filter_.replace(' ', '%20')}&$select={select}"
 
 
 def _rows(payload: object) -> list[Json]:
@@ -123,11 +144,9 @@ class Balena:
 
     # -- low level -------------------------------------------------------
 
-    def _send(
-        self, method: str, path: str, *, params: dict[str, str] | None = None, body: Json | None = None
-    ) -> httpx.Response:
+    def _send(self, method: str, path: str, *, body: Json | None = None) -> httpx.Response:
         try:
-            resp = self._http.request(method, path, params=params, json=body)
+            resp = self._http.request(method, path, json=body)
         except httpx.HTTPError as e:
             # Only the type: the URL holds no secret, but keep errors uniform.
             msg = f"Could not reach balena ({type(e).__name__})"
@@ -142,7 +161,7 @@ class Balena:
         return resp
 
     def _get(self, resource: str, filter_: str, select: str) -> list[Json]:
-        return _rows(self._send("GET", resource, params={"$filter": filter_, "$select": select}).json())
+        return _rows(self._send("GET", odata_query(resource, filter_, select)).json())
 
     def _upsert(self, resource: str, match: Json, value: str) -> None:
         filter_ = " and ".join(f"{k} eq {quote(v) if isinstance(v, str) else v}" for k, v in match.items())
