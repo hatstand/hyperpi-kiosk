@@ -1,9 +1,28 @@
-# Tool settings for the data sidecar. Runtime dependencies are pinned in
-# requirements.txt (installed into the image); dev tools in requirements-dev.txt.
+# The data sidecar: a uv project. Dependencies are locked in uv.lock; the image
+# installs them with `uv sync --locked --no-dev` (see Dockerfile).
 #
-#   uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
-#   uv run --no-project ruff check && uv run --no-project ruff format --check
-#   uv run --no-project ty check && uv run --no-project pytest
+#   uv sync                                  # runtime + dev tools into .venv
+#   uv run ruff format --check && uv run ruff check
+#   uv run ty check && uv run pytest
+#   uv add <package>==<version>              # add a provider dependency
+
+[project]
+name = "kiosk-data"
+version = "0"
+description = "Local data sidecar for the kiosk page (balena/data)."
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic==2.14.4",                      # server and health models
+    "pyporscheconnectapi-bartolije==1.0.4",  # porsche: unofficial My Porsche client
+    "httpx==0.29.0",
+    "beautifulsoup4==4.15.0",
+]
+
+[dependency-groups]
+dev = ["ruff==0.17.6", "ty==1.3.0", "pytest==9.2.0"]
+
+[tool.uv]
+package = false  # an app, not a library: uv installs only its dependencies
 
 [tool.ruff]
 target-version = "py313"
@@ -28,7 +47,6 @@ ignore = [
 "porsche-login.py" = ["ASYNC250"]  # interactive prompts; nothing else runs meanwhile
 
 [tool.ty.environment]
-python = ".venv"
 python-version = "3.13"
 
 [tool.ty.rules]
