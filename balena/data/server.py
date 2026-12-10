@@ -7,6 +7,7 @@ own interval and serves its latest result as JSON:
 
     GET http://127.0.0.1:8081/            -> {"providers": [names]}
     GET http://127.0.0.1:8081/<provider>  -> the provider's latest state
+    GET http://127.0.0.1:8081/health      -> every provider's health (see health.py)
 
 A provider's state always has "status" ("starting", "ok", or a provider
 specific problem such as "login_needed") and "checked_at". When a poll fails
@@ -23,19 +24,33 @@ import logging
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, override
 
-from providers import Provider, ProviderError, configured_providers
+from health import Tracker
+from providers import PollRecord, Provider, ProviderError, configured_providers
 
 LOG = logging.getLogger("data")
 PORT = int(os.environ.get("DATA_PORT", "8081"))
 
 states_lock = threading.Lock()
 states: dict[str, dict[str, Any]] = {}
+records: dict[str, PollRecord] = {}
+providers_by_name: dict[str, Provider] = {}
+tracker = Tracker()
+STARTED_AT = dt.datetime.now(dt.UTC)
 
 
 def now_iso() -> str:
     return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+
+
+def health_report() -> dict[str, Any]:
+    """Call with states_lock held."""
+    now = dt.datetime.now(dt.UTC)
+    return {
+        "checked_at": now.isoformat(timespec="seconds"),
+        "sources": [tracker.report(p, records[name], now, STARTED_AT) for name, p in sorted(providers_by_name.items())],
+    }
 
 
 def publish(name: str, state: dict[str, Any]) -> None:
@@ -44,30 +59,49 @@ def publish(name: str, state: dict[str, Any]) -> None:
 
 
 async def run_provider(p: Provider) -> None:
+    with states_lock:
+        providers_by_name[p.name] = p
+        rec = records[p.name] = PollRecord()
     publish(p.name, {"status": "starting"})
     while True:
         delay = p.interval
+        started = dt.datetime.now(dt.UTC)
         try:
-            publish(p.name, {"status": "ok"} | await p.poll())
+            state = await p.poll()
         except ProviderError as e:
             LOG.warning("%s: %s", p.name, e.status)
             publish(p.name, {"status": e.status, "message": e.message})
             delay = e.retry_after or delay
+            with states_lock:
+                rec.last_error, rec.last_failure = e, None
+                rec.consecutive_failures += 1
         except Exception as e:  # noqa: BLE001 - one bad poll must not stop the loop
             # Only the type: messages can carry URLs with secrets or personal data.
             LOG.warning("%s: poll failed (%s)", p.name, type(e).__name__)
             with states_lock:
                 last = states.get(p.name, {})
+                rec.last_error, rec.last_failure = None, type(e).__name__
+                rec.consecutive_failures += 1
             publish(p.name, last | {"error": type(e).__name__})
+        else:
+            publish(p.name, {"status": "ok"} | state)
+            with states_lock:
+                rec.last_ok_at = started
+                rec.last_error, rec.last_failure, rec.consecutive_failures = None, None, 0
+        with states_lock:
+            rec.last_attempt_at = started
+            rec.next_poll_at = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=delay)
         await asyncio.sleep(delay)
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         name = self.path.split("?")[0].strip("/")
         with states_lock:
             if not name:
                 body: Any = {"providers": sorted(states)}
+            elif name == "health":
+                body = health_report()
             elif name in states:
                 body = states[name]
             else:
@@ -83,7 +117,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def log_message(self, *_args: Any) -> None:
+    @override
+    def log_message(self, format: str, *args: Any) -> None:
         pass
 
 
