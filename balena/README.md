@@ -88,6 +88,36 @@ the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in
 A provider with missing settings is skipped. State that must survive restarts, such as
 rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
 
+### Porsche (Taycan battery)
+
+`data/providers/porsche.py` serves `/porsche`: battery %, range, charging state, power
+and finish time, lock state and when the car last reported. It uses an **unofficial**
+community client of the My Porsche app API (`pyporscheconnectapi-bartolije`), so Porsche
+can break it at any time. Your Porsche ID can't have 2FA turned on. It reads the cached
+overview only, so it never wakes the car.
+
+No password goes on the device. Log in once on your own computer:
+
+```sh
+uv run balena/data/porsche-login.py   # asks for email, password, and a captcha if Porsche wants one
+```
+
+Then set these **device** variables in the balena dashboard:
+
+| Variable | Value |
+|---|---|
+| `PORSCHE_TOKEN` | the single line the script prints (keep it private) |
+| `PORSCHE_VIN` | optional: which car, if the account has more than one EV |
+| `PORSCHE_POLL_MINUTES` | optional, default 15 |
+
+The tile `browser/src/tiles/taycan.ts` (`KioskTiles.taycan`, all three zones) shows it,
+and `browser/www/taycan.html` previews it; with no dashboard pages yet, set `KIOSK_URL` to
+`file:///srv/taycan.html` to see it on the screen. The tile also sends `kiosk:value`
+events (`taycan.battery`) for the bezel arc.
+
+The service keeps the rotated token in the `data` volume. If `/porsche` reports
+`login_needed`, run the script again and paste the new token.
+
 ### Wireless Tag temperatures (`wirelesstag`)
 
 Reads every tag's temperature, humidity and battery from the wirelesstag.net cloud API
