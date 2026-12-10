@@ -1,0 +1,11 @@
+[Unit]
+Description=HyperPixel 2.1 Round touch (userspace FT5x06 driver)
+After=systemd-udevd.service
+
+[Service]
+ExecStart=/usr/local/bin/hyperpixel2r-touch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

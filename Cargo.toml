@@ -1,0 +1,13 @@
+[package]
+name = "hyperpixel2r-touch"
+version = "0.1.0"
+edition = "2024"
+description = "Userspace touchscreen driver for the Pimoroni HyperPixel 2.1 Round on KMS Raspberry Pi OS"
+license = "MIT"
+repository = "https://github.com/hatstand/hyperpixel2r-touch"
+
+[dependencies]
+anyhow = "1.0.105"
+evdev = "0.13.2"
+rppal = "0.22.1"
+signal-hook = "0.4.6"
