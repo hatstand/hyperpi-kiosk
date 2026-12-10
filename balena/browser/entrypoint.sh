@@ -22,5 +22,16 @@ grep -qs "$TOUCH_NAME" /sys/class/input/*/name || echo "kiosk: touch device not 
 udevadm trigger --action=add
 udevadm settle --timeout=10
 
+# Pages can't read the environment, so hand every KIOSK_* variable (balena fleet
+# or device variables) to them as window.KIOSK_CONFIG in /srv/config.js.
+{
+    echo "window.KIOSK_CONFIG = {"
+    env | grep '^KIOSK_[A-Za-z0-9_]*=' | while IFS='=' read -r name value; do
+        value=$(printf '%s' "$value" | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g')
+        printf '  "%s": "%s",\n' "$name" "$value"
+    done
+    echo "};"
+} > /srv/config.js
+
 echo "kiosk: opening $KIOSK_URL"
 exec cog --platform=drm ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"

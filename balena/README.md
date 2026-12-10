@@ -18,6 +18,8 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
+| `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
+| `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
@@ -122,6 +124,22 @@ Set `KIOSK_URL` (a fleet or device environment variable) to show a different pag
 defaults to the built-in bus dashboard (`file:///srv/index.html`); the touch test is at
 `file:///srv/touch-test.html`. `COG_PLATFORM_PARAMS` passes `--platform-params`
 through to Cog.
+
+### Page and tile settings
+
+At startup the browser entrypoint writes every `KIOSK_*` variable into
+`/srv/config.js` as `window.KIOSK_CONFIG`, so pages and tiles can read them. Set them as
+fleet or device variables in balena, not GitHub secrets, since they're read at runtime.
+
+| Variable | Used by | Value |
+|---|---|---|
+| `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
+| `KIOSK_TUBE_STOP` | tube tile | Optional StopPoint id for next departures, e.g. `940GZZLUHAI` (Highbury & Islington Underground) |
+| `KIOSK_TFL_APP_KEY` | tube tile | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
+
+Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizabeth`,
+`dlr`, and the Overground lines `mildmay`, `windrush`, `weaver`, `suffragette`,
+`lioness`, `liberty`.
 
 ## Local data sidecar
 
