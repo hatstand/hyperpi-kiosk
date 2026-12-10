@@ -1,6 +1,6 @@
 // Tube status tile: line status for a few nearby lines, plus (optionally) the
 // next departures from one station. Self-contained: no globals besides
-// window.KioskTiles.tube, and all styles are scoped under .tube-tile.
+// window.KioskTiles.tube, and its styles (www/tiles/tube.css) are scoped under .tube-tile.
 //
 // Config (from window.KIOSK_CONFIG, written from balena env vars at startup):
 //   KIOSK_TUBE_LINES  comma-separated TfL line ids, e.g. "victoria,mildmay,windrush"
@@ -14,16 +14,6 @@
   const DEFAULT_LINES = "victoria,mildmay,windrush";   // Highbury & Islington
   const MAX_DEPARTURE_ROWS = 2;
   const TIMES_PER_ROW = 3;
-
-  // TfL brand colours. Unknown lines fall back to grey.
-  const COLOURS: Readonly<Record<string, string>> = {
-    bakerloo: "#b36305", central: "#e32017", circle: "#ffd300", district: "#00782a",
-    "hammersmith-city": "#f3a9bb", jubilee: "#a0a5a9", metropolitan: "#9b0056",
-    northern: "#000000", piccadilly: "#003688", victoria: "#0098d4",
-    "waterloo-city": "#95cdba", elizabeth: "#6950a1", dlr: "#00a4a7",
-    liberty: "#676767", lioness: "#f1b41c", mildmay: "#437ec1",
-    suffragette: "#39b97a", weaver: "#893b67", windrush: "#dc241f",
-  };
 
   // TfL statusSeverity codes -> how alarming they are.
   const GOOD = new Set([10, 18, 19]);            // Good Service, No Issues, Information
@@ -41,51 +31,13 @@
   interface LineState { id: string; name: string; level: Level; text: string }
   interface DepartureRow { line: string; label: string; mins: number[] }
 
-  // Follows the kiosk design system (dashboard canvas): zones hero 368x160, pair 134x64,
-  // cap 220x60; line colour as a 4x14 bar; status 14px bold in --ok / --warn.
-  // Pi Zero 2: no transitions, shadows, blur or gradients; DOM writes only on change.
-  const CSS = `
-    .tube-tile { box-sizing: border-box; overflow: hidden; color: var(--fg, #eef2f5);
-      font-family: "DejaVu Sans", sans-serif; font-variant-numeric: tabular-nums; }
-    .tube-tile .row { display: flex; align-items: center; gap: 8px; height: 26px; }
-    .tube-tile .bar { width: 4px; height: 14px; flex: none; }
-    .tube-tile .name { font-size: 16px; font-weight: bold; flex: 1; min-width: 0;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tube-tile .st { font-size: 14px; font-weight: bold; white-space: nowrap; }
-    .tube-tile .good { color: var(--ok, #5fd38d); }
-    .tube-tile .closed { color: var(--muted, #8a96a3); }
-    .tube-tile .minor, .tube-tile .severe { color: var(--warn, #f2b84b); }
-    .tube-tile .dep .name { font-weight: normal; color: #c9d1d9; }
-    .tube-tile .times { font-size: 18px; font-weight: bold; white-space: nowrap; }
-    .tube-tile .times small { font-size: 12px; font-weight: normal; color: var(--muted, #8a96a3); }
-    .tube-tile .sep { border-top: 1px solid #222a33; margin: 3px 0; }
-    .tube-tile .note { font-size: 12px; color: var(--muted, #8a96a3); }
-    .tube-tile .stale { color: var(--warn, #f2b84b); }
-    .tube-tile .lbl { display: flex; align-items: center; gap: 6px; font-size: 12px;
-      color: var(--muted, #8a96a3); white-space: nowrap; overflow: hidden; }
-    .tube-tile .val { font-size: 14px; font-weight: bold; margin-top: 6px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tube-tile.z-hero { width: 368px; height: 160px; }
-    .tube-tile.z-pair { width: 134px; height: 64px; padding: 8px 10px; background: #11161c;
-      border-radius: 12px; }
-    .tube-tile.z-cap { width: 220px; height: 60px; display: flex; flex-direction: column;
-      justify-content: center; align-items: center; }
-    .tube-tile.z-cap .val { margin-top: 4px; }
-  `;
-
-  function injectCss(): void {
-    if (document.getElementById("tube-tile-css")) return;
-    const s = document.createElement("style");
-    s.id = "tube-tile-css";
-    s.textContent = CSS;
-    document.head.appendChild(s);
-  }
+  // Styles: www/tiles/tube.css (link it from any page that mounts the tile).
 
   const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (s: string): string => s.replace(/[&<>"]/g, c => ESCAPES[c] ?? c);
   const hhmm = (t: number): string => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const colour = (id: string): string => COLOURS[id] ?? "#8a96a3";
-  const bar = (id: string): string => `<span class="bar" style="background:${colour(id)}"></span>`;
+  // Line ids come from config, so keep only safe class characters; tube.css colours known ids.
+  const bar = (id: string): string => `<span class="bar l-${id.replace(/[^a-z0-9-]/g, "")}"></span>`;
   const minsText = (ms: number[]): string => ms.map(m => m <= 0 ? "due" : m).join(", ");
 
   // ctx: { config, zone } where zone is "hero" | "pair" | "cap" (default hero).
@@ -96,7 +48,6 @@
     const stop = (config["KIOSK_TUBE_STOP"] ?? "").trim();
     const key = (config["KIOSK_TFL_APP_KEY"] ?? "").trim();
 
-    injectCss();
     el.classList.add("tube-tile", "z-" + zone);
 
     let statuses: LineState[] | null = null;

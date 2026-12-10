@@ -4,19 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=480, height=480, user-scalable=no">
 <title>Tube status</title>
-<style>
-  :root { --bg: #05070a; --fg: #eef2f5; --muted: #8a96a3; --ok: #5fd38d; --warn: #f2b84b; }
-  html, body {
-    margin: 0; width: 480px; height: 480px; background: var(--bg); color: var(--fg);
-    overflow: hidden; font-family: "DejaVu Sans", sans-serif; user-select: none;
-  }
-  /* Preview of the tube tile in each dashboard zone, laid out inside the round screen. */
-  #face {
-    position: absolute; inset: 0; border-radius: 50%;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  }
-  .pairs { display: flex; gap: 12px; }
-</style>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/screen.css">
+<link rel="stylesheet" href="tiles/tube.css">
+<link rel="stylesheet" href="tube.css">
 <!-- Written from KIOSK_* env vars by entrypoint.sh; absent when opened from a checkout. -->
 <script src="config.js"></script>
 <script src="tiles/tube.js"></script>
@@ -25,7 +16,7 @@
 <div id="face">
   <div id="cap"></div>
   <div id="hero"></div>
-  <div class="pairs"><div id="pair"></div></div>
+  <div id="pair"></div>
 </div>
 <script src="tube-preview.js"></script>
 </body>
