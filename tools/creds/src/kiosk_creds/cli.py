@@ -17,7 +17,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from kiosk_creds import monimoto, porsche, wirelesstag
+from kiosk_creds import porsche, wirelesstag
 from kiosk_creds.balena import Balena, BalenaError, Device, Fleet, Target, VarLocation, find_token
 from kiosk_creds.variables import BY_NAME, VARS
 
@@ -168,45 +168,6 @@ def login_porsche(
     evs = [c for c in result.cars if c.electric]
     if len(evs) > 1:
         values["PORSCHE_VIN"] = _prompt("Which VIN should the kiosk show", default=evs[0].vin)
-    _store(ctx, values)
-
-
-@login_app.command("monimoto")
-def login_monimoto(
-    fleet: FleetOpt = DEFAULT_FLEET,
-    device: DeviceOpt = None,
-    *,
-    all_devices: AllDevicesOpt = False,
-    dry_run: DryRunOpt = False,
-) -> None:
-    """Monimoto tracker: emails you a code, then sets MONIMOTO_REFRESH_TOKEN.
-
-    Also needs the Monimoto app's own API credentials (MONIMOTO_APP_BASIC_AUTH,
-    user:pass). If balena already has them, they're reused.
-    """
-    ctx = _context(fleet, device, all_devices=all_devices, dry_run=dry_run)
-    values: dict[str, str] = {}
-    try:
-        basic = ctx.balena.get_value(ctx.target, "data", "MONIMOTO_APP_BASIC_AUTH")
-    except BalenaError as e:
-        _fail(str(e))
-    if basic is not None and basic:
-        out.print("Using the Monimoto app credentials already in balena.")
-    else:
-        basic = _ask_secret("Monimoto app credentials (user:pass)")
-        values["MONIMOTO_APP_BASIC_AUTH"] = basic
-    try:
-        auth = monimoto.MonimotoAuth(basic)
-        try:
-            email = _prompt("Monimoto account email")
-            challenge = auth.request_code(email)
-            out.print(f"Monimoto has emailed a code to {email}.")
-            values["MONIMOTO_REFRESH_TOKEN"] = auth.confirm(challenge, _prompt("Code"))
-        finally:
-            auth.close()
-    except monimoto.LoginError as e:
-        _fail(str(e))
-    values["MONIMOTO_TOKEN_ISSUED_AT"] = _now()
     _store(ctx, values)
 
 

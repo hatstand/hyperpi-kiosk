@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from kiosk_creds import cli, monimoto, porsche
+from kiosk_creds import cli, porsche
 from kiosk_creds.balena import Balena
 
 from .fake_balena import FakeBalena
@@ -82,35 +82,6 @@ def test_porsche_sets_token_and_issued_at(fake: FakeBalena, monkeypatch: pytest.
     assert str(stored["PORSCHE_TOKEN_ISSUED_AT"]).endswith("Z")
 
 
-def test_monimoto_reuses_app_credentials(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake.add("service_environment_variable", 30, "MONIMOTO_APP_BASIC_AUTH", "u:p")
-    seen: list[str] = []
-
-    class FakeAuth:
-        def __init__(self, basic: str) -> None:
-            seen.append(basic)
-
-        def request_code(self, email: str) -> monimoto.Challenge:
-            assert email == "me@example.com"
-            return monimoto.Challenge(1, "c")
-
-        def confirm(self, _challenge: monimoto.Challenge, code: str) -> str:
-            assert code == "123456"
-            return "refresh-secret"
-
-        def close(self) -> None:
-            pass
-
-    monkeypatch.setattr(monimoto, "MonimotoAuth", FakeAuth)
-    result = runner.invoke(cli.app, ["login", "monimoto", "-d", "kiosk"], input="me@example.com\n123456\n")
-    assert result.exit_code == 0, result.output
-    assert seen == ["u:p"]
-    assert "refresh-secret" not in result.output
-    stored = {r["name"]: r["value"] for r in fake.vars["device_service_environment_variable"]}
-    assert stored["MONIMOTO_REFRESH_TOKEN"] == "refresh-secret"
-    assert "MONIMOTO_APP_BASIC_AUTH" not in stored  # reused, not copied to the device
-
-
 def test_status_shows_where_not_what(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli.out, "width", 200)
     fake.add("service_environment_variable", 30, "PORSCHE_TOKEN", "s3cret-value")
@@ -120,7 +91,5 @@ def test_status_shows_where_not_what(fake: FakeBalena, monkeypatch: pytest.Monke
     assert "s3cret" not in result.output
     lines = {line.split("│")[1].strip(): line for line in result.output.splitlines() if line.count("│") > 2}
     assert "fleet service:data" in lines["PORSCHE_TOKEN"]
-    assert "not set" in lines["MONIMOTO_REFRESH_TOKEN"]
-    assert "kiosk-creds login monimoto" in lines["MONIMOTO_REFRESH_TOKEN"]
     assert "not set" in lines["WIRELESSTAG_TOKEN"]
     assert "device service:browser, which doesn't read it" in lines["WIRELESSTAG_TOKEN"]
