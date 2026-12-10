@@ -1,0 +1,170 @@
+/*
+ * 153 bus tile (src/tiles/bus.ts). Zones: hero (two direction cells, Home or
+ * Travel's detail form), pair cell, cap line. The tile draws its own cells.
+ */
+.bus-tile {
+  box-sizing: border-box;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.bus-tile .route {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--on-bus-red);
+  background: var(--bus-red);
+  border-radius: 3px;
+}
+
+.bus-tile .head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.bus-tile .to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.bus-tile .sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.bus-tile .unit {
+  font-size: 13px;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.bus-tile .due {
+  color: var(--ok);
+}
+
+.bus-tile .warn {
+  color: var(--warn);
+}
+
+.bus-tile .none {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Hero: two cells, 72px each, centred in the 368x160 box. */
+.bus-tile.z-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.bus-tile .dir {
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 320px;
+  height: 72px;
+  padding: 8px 14px;
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.bus-tile .left {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.bus-tile .dir .first {
+  font-size: 40px;
+  font-weight: bold;
+  line-height: 1;
+}
+
+/* Travel's detail form: header, three times, then the stop in use. */
+.bus-tile .dir.detail {
+  flex-direction: column;
+  gap: 2px;
+  align-items: stretch;
+  padding: 6px 12px;
+}
+
+.bus-tile .times {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+}
+
+.bus-tile .detail .first {
+  font-size: 24px;
+}
+
+.bus-tile .t {
+  font-size: 18px;
+  color: var(--secondary);
+}
+
+/* Pair: a 134x64 design-system cell. */
+.bus-tile.z-pair {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.bus-tile.z-pair .to {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.bus-tile.z-pair .value {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.bus-tile.z-pair .first {
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.bus-tile .sep {
+  color: var(--muted);
+}
+
+/* Cap: one line. */
+.bus-tile.z-cap,
+.bus-tile.z-caption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.bus-tile .glance {
+  font-size: 18px;
+  font-weight: bold;
+}

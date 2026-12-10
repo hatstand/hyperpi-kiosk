@@ -1,116 +1,194 @@
-/* TfL 153 bus dashboard (index.html). */
-#clock {
-  font-size: 76px;
-  font-weight: bold;
-  line-height: 1;
-  letter-spacing: 1px;
-}
-
-/* Weather glance (weather tile, cap zone) above the clock. */
-#weather {
-  height: 40px;
-  margin-top: -10px;
-}
-
-#date {
-  margin: 6px 0 22px;
-  font-size: 17px;
-  color: var(--muted);
-}
-
-.dir {
-  width: 340px;
-  margin: 6px 0;
-}
-
-.head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.route {
-  padding: 2px 9px;
-  font-size: 20px;
-  font-weight: bold;
-  color: var(--on-bus-red);
-  background: var(--bus-red);
-  border-radius: 4px;
-}
-
-.to {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 20px;
-  font-weight: bold;
-  white-space: nowrap;
-}
-
-.times {
-  display: flex;
-  gap: 18px;
-  align-items: baseline;
-  min-height: 40px;
-  margin: 4px 0 0 2px;
-}
-
-.t {
-  font-size: 34px;
-  font-weight: bold;
-}
-
-.t small {
-  margin-left: 2px;
-  font-size: 15px;
-  font-weight: normal;
-  color: var(--muted);
-}
-
-.t.due {
-  color: var(--ok);
-}
-
-.t.later {
-  font-size: 24px;
-  color: var(--secondary);
-}
-
-.none {
-  font-size: 18px;
-  color: var(--muted);
-}
-
-.stop {
-  margin-left: 2px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-#status {
+/*
+ * The dashboard pager (index.html, src/index.ts) and the design system's zones.
+ * Pages sit side by side in #strip; the script moves the strip with one
+ * translateX and keeps only the current page and its neighbours displayed.
+ */
+#pager {
   position: absolute;
-  bottom: 58px;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+#strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 480px;
+}
+
+.page {
+  position: absolute;
+  top: 0;
+  width: 480px;
+  height: 480px;
+  overflow: hidden;
+}
+
+.page[hidden] {
+  display: none;
+}
+
+/* Zones, in px from the top left of the 480 square (see the design canvas). */
+.cap {
+  position: absolute;
+  top: 72px;
+  left: 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+}
+
+.cap-title {
+  font-size: var(--title-size);
+  color: var(--muted);
+  letter-spacing: 2px;
+}
+
+.cap-sub {
+  font-size: var(--small-size);
+  color: var(--muted);
+}
+
+.hero {
+  position: absolute;
+  top: 136px;
+  left: 56px;
+  width: var(--hero-width);
+  height: var(--hero-height);
+}
+
+/* Hero and pair merged into one tall box (Weather). */
+.hero.tall {
+  top: 132px;
+  height: 250px;
+}
+
+.pair {
+  position: absolute;
+  top: 302px;
+  left: 103px;
+  display: grid;
+  grid-template-columns: repeat(2, var(--pair-width));
+  gap: 6px;
+}
+
+.hero > .slot {
+  box-sizing: border-box;
   width: 100%;
-  font-size: 13px;
+  height: 100%;
+}
+
+.pair > .slot {
+  box-sizing: border-box;
+  height: var(--pair-height);
+}
+
+.caption {
+  position: absolute;
+  top: 378px;
+  right: 0;
+  left: 0;
+  font-size: var(--small-size);
+  color: var(--muted);
   text-align: center;
 }
 
-#status.closure {
-  color: var(--warn);
+.slot[hidden] {
+  display: none;
 }
 
-#status.stale {
+/* Home's cap: a small clock, a divider, then the weather glance. */
+.cap.inline {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.clock {
+  font-size: 20px;
   font-weight: bold;
-  color: var(--warn);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Warning chip (tiles/warnings.css); hidden while every source is OK. */
-#warnings {
+.divider {
+  width: 1px;
+  height: 18px;
+  background: var(--dot-off);
+}
+
+.weather-cap {
+  width: 110px;
+  height: 40px;
+}
+
+/* Home's caption: the warning chip when something's wrong, else the date. */
+.date {
+  padding-top: 6px;
+}
+
+.chip:not([hidden]) + .date {
+  display: none;
+}
+
+/* Garage's bezel ring: Taycan battery on a 300° arc, gap at the bottom. */
+.ring {
   position: absolute;
-  top: 48px;
+  inset: 0;
+}
+
+.ring circle {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.ring .track {
+  stroke: var(--cell-bg);
+}
+
+.ring .fill {
+  stroke: var(--ok);
+}
+
+.ring .fill.low {
+  stroke: var(--warn);
+}
+
+/* Page dots in the bottom gap; tapping one is the fallback to swiping. */
+#dots {
+  position: absolute;
+  top: 430px;
   right: 0;
   left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-#warnings[hidden] {
-  display: none;
+.dot {
+  padding: 10px 3px;
+  background: none;
+  border: 0;
+}
+
+.dot::before {
+  display: block;
+  width: 8px;
+  height: 8px;
+  content: "";
+  background: var(--dot-off);
+  border-radius: 4px;
+}
+
+.dot.on::before {
+  width: 18px;
+  background: var(--fg);
+}
+
+.dot.alert::before {
+  background: var(--bad);
 }
