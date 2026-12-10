@@ -161,9 +161,10 @@ Lint, typecheck and test (CI runs the same):
 
 ```sh
 cd balena/data
-uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
-uv run --no-project ruff format --check && uv run --no-project ruff check
-uv run --no-project ty check && uv run --no-project pytest
+uv sync                       # locked runtime deps + dev tools (pyproject.toml, uv.lock)
+uv run ruff format --check && uv run ruff check
+uv run ty check && uv run pytest
+uv add <package>==<version>   # a new provider dependency; the image installs uv.lock
 ```
 
 ### Porsche (Taycan battery)
