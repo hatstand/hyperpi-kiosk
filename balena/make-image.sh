@@ -46,6 +46,16 @@ mcopy -o -i "$IMG" boot/config.txt ::/config.txt
 mcopy -o -i "$IMG" boot/cmdline.txt ::/cmdline.txt
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+
+# Boot splash (see splash/README.md). Keep balenaOS's own logo as the supervisor's
+# "default" copy, then install ours. The first boot then shows our splash, and the
+# supervisor finds it already matches BALENA_HOST_SPLASH_IMAGE, so it doesn't
+# rewrite it and reboot.
+if ! mdir -i "$IMG" ::/splash/balena-logo-default.png >/dev/null 2>&1; then
+    mtype -i "$IMG" ::/splash/balena-logo.png > "$TMP/balena-logo-default.png"
+    mcopy -i "$IMG" "$TMP/balena-logo-default.png" ::/splash/balena-logo-default.png
+fi
+mcopy -o -i "$IMG" splash/splash.png ::/splash/balena-logo.png
 mtype -i "$IMG" ::/config.json > "$TMP/config.json"
 python3 -I - "$TMP/config.json" "$SSH_PUBKEY" "$HOST" <<'PY'
 import json, sys

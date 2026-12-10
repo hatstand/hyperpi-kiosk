@@ -79,9 +79,25 @@ jobs:
       - run: uv run ty check
       - run: uv run pytest
 
+  splash:
+    name: Boot splash renders and matches committed .png
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: balena/splash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uvx ruff@0.16.9 check .
+      - run: uvx ruff@0.16.9 format --check .
+      - run: uv sync --script render.py
+      - run: uvx ty@1.3.0 check --python "$(uv python find --script render.py)" render.py
+      - run: uv run render.py
+      - run: git diff --exit-code -- splash.png
+
   balena:
     name: balena release (draft on PRs, final on main)
-    needs: [touch, overlay, web]
+    needs: [touch, overlay, web, splash]
     runs-on: ubuntu-latest
     # Needs the BALENA_TOKEN secret and BALENA_FLEET variable. Skip (rather than fail)
     # until they're configured, and for PRs from forks, which don't get secrets.
@@ -102,3 +118,11 @@ jobs:
           fleet: ${{ vars.BALENA_FLEET }}
           source: balena
       - run: echo "balena release ${{ steps.build.outputs.version }} (id ${{ steps.build.outputs.release_id }})"
+      # The boot splash is a fleet configuration variable, not part of the release.
+      # Only main sets it, and only when it changed: every device reboots once to apply it.
+      - name: Set the fleet boot splash
+        if: github.event_name == 'push'
+        run: balena/splash/set-fleet-splash.sh
+        env:
+          BALENA_TOKEN: ${{ secrets.BALENA_TOKEN }}
+          BALENA_FLEET: ${{ vars.BALENA_FLEET }}
