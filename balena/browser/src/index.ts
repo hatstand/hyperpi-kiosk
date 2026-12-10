@@ -19,6 +19,7 @@
   const SWIPE_MS = 180;          // one translateX animation on the strip, nothing else moves
   const DRAG_START_PX = 12;      // horizontal travel before a touch becomes a swipe
   const FLICK_PX_PER_MS = 0.4;   // a fast short swipe still turns the page
+  const FLICK_WINDOW_MS = 100;   // flick speed is measured over the last part of the swipe
   const config: KioskConfig = window.KIOSK_CONFIG ?? {};
   const ZONES: readonly KioskZone[] = ["hero", "pair", "cap", "caption"];
 
@@ -128,21 +129,37 @@
     const start = from ?? -index() * W;
     const hop = Math.abs(target - index());
     current = active[target];
-    layout();
     const end = -target * W;
     animation?.cancel();
+    animation = null;
     setStrip(end);
     // Slide one page at a time; a jump across pages (a dot, the idle return) cuts.
-    if (start !== end && hop <= 1) {
-      animation = strip.animate(
-        [{ transform: `translateX(${start}px)` }, { transform: `translateX(${end}px)` }],
-        { duration: SWIPE_MS, easing: "ease-out" },
-      );
+    if (start === end || hop > 1) {
+      layout();
+      return;
     }
+    // The target page is already shown (it was a neighbour), so the slide needs no
+    // layout. Revealing the next neighbour and mounting its tiles is main-thread
+    // work (DOM, style, paint) that would stall the slide's first frames on the
+    // Pi Zero, so it waits until the slide is over.
+    const slide = strip.animate(
+      [{ transform: `translateX(${start}px)` }, { transform: `translateX(${end}px)` }],
+      { duration: SWIPE_MS, easing: "ease-out" },
+    );
+    animation = slide;
+    slide.onfinish = () => {
+      if (animation !== slide) return;
+      animation = null;
+      layout();
+    };
   }
 
   // --- Swipe -------------------------------------------------------------------
-  interface Touch { readonly id: number; readonly x: number; readonly y: number; readonly t: number; dragging: boolean }
+  interface Touch {
+    readonly id: number; readonly x: number; readonly y: number; dragging: boolean;
+    /** Recent (x, time) samples, for the flick speed at release. */
+    readonly trail: { x: number; t: number }[];
+  }
   let touch: Touch | null = null;
   let swallowClick = false;
   let lastTouch = Date.now();
@@ -150,16 +167,24 @@
   pager.addEventListener("pointerdown", e => {
     lastTouch = Date.now();
     if (touch || (e.target instanceof Element && e.target.closest("#dots"))) return;
-    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, dragging: false };
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false, trail: [{ x: e.clientX, t: e.timeStamp }] };
   });
 
   pager.addEventListener("pointermove", e => {
     if (!touch || e.pointerId !== touch.id) return;
     const dx = e.clientX - touch.x;
+    touch.trail.push({ x: e.clientX, t: e.timeStamp });
+    while (touch.trail.length > 2 && e.timeStamp - touch.trail[0]!.t > FLICK_WINDOW_MS) touch.trail.shift();
     if (!touch.dragging) {
       if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(e.clientY - touch.y)) return;
       touch.dragging = true;
-      animation?.cancel();
+      if (animation) {
+        // Caught mid-slide: stop it and catch up on the layout it was saving for
+        // its end, so the page beyond is there to drag in.
+        animation.cancel();
+        animation = null;
+        layout();
+      }
       pager.setPointerCapture(e.pointerId);
     }
     const ci = index();
@@ -174,7 +199,10 @@
     if (!t.dragging) return;
     swallowClick = true;           // the swipe's pointerup mustn't also tap a tile
     const dx = cancelled ? 0 : e.clientX - t.x;
-    const v = dx / Math.max(1, e.timeStamp - t.t);
+    // Speed over the last FLICK_WINDOW_MS, not since the finger landed: a swipe
+    // that starts slowly and ends fast is still a flick.
+    const from = t.trail[0]!;
+    const v = cancelled ? 0 : (e.clientX - from.x) / Math.max(1, e.timeStamp - from.t);
     const ci = index();
     const step = dx < -W / 4 || v < -FLICK_PX_PER_MS ? 1 : dx > W / 4 || v > FLICK_PX_PER_MS ? -1 : 0;
     const edge = (dx > 0 && ci === 0) || (dx < 0 && ci === active.length - 1);
