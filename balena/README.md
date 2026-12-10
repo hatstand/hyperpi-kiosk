@@ -26,6 +26,7 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
 | `boot/` | `config.txt` and `cmdline.txt` baked into the image |
+| `splash/` | Boot splash PNG, its generator, and the script CI uses to set it on the fleet (see [`splash/README.md`](splash/README.md)) |
 | `make-image.sh` | Builds a complete flashable image |
 
 ## Page code: strict TypeScript
