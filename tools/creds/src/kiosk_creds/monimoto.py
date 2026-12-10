@@ -15,6 +15,21 @@ class LoginError(Exception):
     pass
 
 
+def server_message(resp: httpx.Response) -> str:
+    """Monimoto's own error text, if its JSON body has one (never the raw body)."""
+    try:
+        payload: object = resp.json()
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("message", "error_description", "error", "detail", "msg"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return f": {value.strip()[:160]}"
+    return ""
+
+
 @dataclass(frozen=True)
 class Challenge:
     uid: object
@@ -47,11 +62,20 @@ class MonimotoAuth:
             msg = f"Could not reach Monimoto ({type(e).__name__})"
             raise LoginError(msg) from e
         if resp.status_code in {400, 401, 403}:
-            msg = f"Monimoto refused {path} ({resp.status_code}). Check the app credentials, email or code."
+            msg = (
+                f"Monimoto refused {path} ({resp.status_code}{server_message(resp)}). "
+                "Check the app credentials, email or code."
+            )
             raise LoginError(msg)
-        payload: object = resp.json() if resp.content else None
-        if resp.is_error or not isinstance(payload, dict):
-            msg = f"Monimoto {path} returned {resp.status_code}"
+        if resp.is_error:
+            msg = f"Monimoto {path} returned {resp.status_code}{server_message(resp)}"
+            raise LoginError(msg)
+        try:
+            payload: object = resp.json() if resp.content else None
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            msg = f"Monimoto {path} returned {resp.status_code} without a JSON object"
             raise LoginError(msg)
         return cast("dict[str, object]", payload)
 

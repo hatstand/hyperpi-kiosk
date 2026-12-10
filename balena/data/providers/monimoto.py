@@ -25,6 +25,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import os
 import time
 import urllib.error
@@ -47,12 +48,26 @@ LOW_BATTERY_PCT = 20
 SILENT_AFTER_S = 2 * 24 * 3600
 
 
+LOG = logging.getLogger("data")
+
+
 class AuthRejectedError(Exception):
     """Monimoto rejected our credentials or refresh token."""
 
 
 class ApiError(Exception):
     pass
+
+
+def _server_message(payload: object) -> str:
+    """Monimoto's own error text from a JSON error body, if any (never the raw body)."""
+    if not isinstance(payload, dict):
+        return ""
+    for key in ("message", "error_description", "error", "detail", "msg"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return f": {value.strip()[:160]}"
+    return ""
 
 
 def _request(method: str, url: str, headers: dict[str, str], body: object = None) -> tuple[int, object]:
@@ -87,10 +102,10 @@ class MonimotoClient:
     def _auth_post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         status, payload = _request("POST", self.api_host + path, {"Authorization": self._basic}, body)
         if status in HTTP_REJECTED:
-            msg = f"{path} returned {status}"
+            msg = f"{path} returned {status}{_server_message(payload)}"
             raise AuthRejectedError(msg)
         if status >= HTTP_ERROR_FROM or not isinstance(payload, dict):
-            msg = f"{path} returned {status}"
+            msg = f"{path} returned {status}{_server_message(payload)}"
             raise ApiError(msg)
         return payload
 
@@ -210,7 +225,7 @@ class MonimotoProvider(Provider):
         if status == HTTP_UNAUTHORIZED:
             status, payload = self.client.get("/devices", self._refresh_access())
         if status >= HTTP_ERROR_FROM or not isinstance(payload, list):
-            msg = f"/devices returned {status}"
+            msg = f"/devices returned {status}{_server_message(payload)}"
             raise ApiError(msg)
         raw = [d for d in payload if isinstance(d, dict)]
         devices = [summarize_device(d) for d in raw]
@@ -222,7 +237,13 @@ class MonimotoProvider(Provider):
 
     @override
     async def poll(self) -> dict[str, Any]:
-        return await asyncio.to_thread(self._fetch)
+        try:
+            return await asyncio.to_thread(self._fetch)
+        except ApiError as e:
+            # The server logs only the exception type; this text has no secrets, just
+            # the path, HTTP status and Monimoto's own error message.
+            LOG.warning("monimoto: %s", e)
+            raise
 
     @override
     def health(self, record: PollRecord) -> list[Issue]:
