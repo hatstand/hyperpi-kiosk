@@ -5,21 +5,16 @@ app uses, as documented by the community Home Assistant integration
 https://github.com/Memphius/monimoto_hassio, so it can break whenever
 Monimoto changes their app.
 
-Signing in needs a code that Monimoto emails you, so it's done once on your
-computer, with ``kiosk-creds login monimoto`` (tools/creds) or with this file:
-
-    MONIMOTO_APP_BASIC_AUTH='user:pass' \\
-        python3 balena/data/providers/monimoto.py login you@example.com
-
-That gives a refresh token for the balena device variable
-MONIMOTO_REFRESH_TOKEN. The provider then keeps its tokens refreshed in its
+Signing in needs a code that Monimoto emails you, so it's done once on a
+laptop with ``kiosk-creds login monimoto`` (tools/creds), which sets
+MONIMOTO_APP_BASIC_AUTH and MONIMOTO_REFRESH_TOKEN in balena. The provider then keeps its tokens refreshed in its
 data dir; setting a new MONIMOTO_REFRESH_TOKEN replaces them.
 
 Device variables:
   MONIMOTO_APP_BASIC_AUTH  "user:pass" HTTP basic credentials the Monimoto app
                            sends on its /auth calls (BASIC_AUTH_USER and
                            BASIC_AUTH_PASS in the integration's const.py).
-  MONIMOTO_REFRESH_TOKEN   from ``login`` above.
+  MONIMOTO_REFRESH_TOKEN   set by ``kiosk-creds login monimoto``.
   MONIMOTO_API_HOST        optional, default https://octopus-lb.monimoto.com
   MONIMOTO_INTERVAL        optional poll interval in seconds, default 600
 """
@@ -31,16 +26,12 @@ import base64
 import hashlib
 import json
 import os
-import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, override
-
-if __package__ in (None, ""):  # run as a script for `login`
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from providers import Fix, Issue, PollRecord, Provider, ProviderError, Severity
 
@@ -102,25 +93,6 @@ class MonimotoClient:
             msg = f"{path} returned {status}"
             raise ApiError(msg)
         return payload
-
-    def request_login(self, email: str) -> dict[str, Any]:
-        """Starts email login: Monimoto emails a code. Returns the challenge."""
-        return self._auth_post(
-            "/auth/login",
-            {"email": email.strip().lower(), "firebase_user_id": None, "language": "en", "phone": None},
-        )
-
-    def confirm_login(self, challenge: dict[str, Any], code: int) -> dict[str, Any]:
-        return self._auth_post(
-            "/auth/confirm",
-            {
-                "uid": challenge["uid"],
-                "email_challenge": challenge.get("email_challenge"),
-                "email_code": code,
-                "sms_challenge": None,
-                "sms_code": None,
-            },
-        )
 
     def refresh(self, refresh_token: str) -> dict[str, Any]:
         return self._auth_post("/auth/tokens", {"refresh_token": refresh_token})
@@ -197,7 +169,7 @@ class MonimotoProvider(Provider):
     name = "monimoto"
     label = "Monimoto bike tracker"
     creds_service = "monimoto"
-    token_var = "MONIMOTO_REFRESH_TOKEN"  # noqa: S105 - a variable name, not a secret
+    issued_at_var = "MONIMOTO_TOKEN_ISSUED_AT"
 
     def __init__(self, client: MonimotoClient, refresh_token: str, interval: int) -> None:
         self.client = client
@@ -213,7 +185,7 @@ class MonimotoProvider(Provider):
         except AuthRejectedError:
             raise ProviderError(
                 "login_needed",
-                "Monimoto refused the saved login. Run `kiosk-creds login monimoto`.",
+                "Monimoto sign-in expired: run kiosk-creds login monimoto",
                 retry_after=3600,
             ) from None
         access = _str(tokens.get("access_token"))
@@ -320,29 +292,3 @@ def create() -> MonimotoProvider | None:
     if client is None or not refresh_token:
         return None
     return MonimotoProvider(client, refresh_token, int(os.environ.get("MONIMOTO_INTERVAL", "600")))
-
-
-def _login(email: str) -> int:
-    client = _client_from_env()
-    if client is None:
-        print("Set MONIMOTO_APP_BASIC_AUTH='user:pass' first (see this file's docstring).", file=sys.stderr)
-        return 2
-    challenge = client.request_login(email)
-    print(f"Monimoto has emailed a code to {email}.", file=sys.stderr)
-    tokens = client.confirm_login(challenge, int(input("Code: ").strip()))
-    if not tokens.get("refresh_token"):
-        print("Login worked but Monimoto returned no refresh token.", file=sys.stderr)
-        return 1
-    print("\nSet this as the balena device variable MONIMOTO_REFRESH_TOKEN:\n", file=sys.stderr)
-    print(tokens["refresh_token"])
-    return 0
-
-
-if __name__ == "__main__":
-    match sys.argv[1:]:
-        case ["login", email]:
-            sys.exit(_login(email))
-        case _:
-            pass
-    print(__doc__, file=sys.stderr)
-    sys.exit(2)

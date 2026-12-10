@@ -157,6 +157,11 @@ the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in
 A provider with missing settings is skipped. State that must survive restarts, such as
 rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
 
+To log in to a provider's service and store its credentials in balena, run the
+credential CLI on your own computer, for example
+`uv run --project tools/creds kiosk-creds login porsche`, and
+`kiosk-creds status` to see what's set. See [`tools/creds/README.md`](../tools/creds/README.md).
+
 ### Health (`/health`)
 
 `/health` reports every provider's health for the kiosk's warnings page:
@@ -176,7 +181,7 @@ more failed polls in a row, and data older than `stale_after` (three intervals b
 A provider adds its own checks, such as a budget running low, by overriding
 `Provider.health()`. Only observed facts are reported: no service says when its refresh
 token expires, so a dead token appears as `login_needed` on the first refresh that fails.
-`auth.issued_at` comes from the `<TOKEN_VAR>_ISSUED_AT` variable that the credentials CLI sets.
+`auth.issued_at` comes from the `*_ISSUED_AT` variable that the credentials CLI sets when it logs in (the provider's `issued_at_var`).
 The response is built from pydantic models in `data/health.py` (fields that are null are
 left out); `browser/src/types/health.d.ts` mirrors them, so change both together.
 
@@ -201,19 +206,15 @@ community client of the My Porsche app API (`pyporscheconnectapi-bartolije`), so
 can break it at any time. Your Porsche ID can't have 2FA turned on. It reads the cached
 overview only, so it never wakes the car.
 
-No password goes on the device. Log in once on your own computer:
-
-```sh
-uv run balena/data/porsche-login.py   # asks for email, password, and a captcha if Porsche wants one
-```
-
-Then set these **device** variables in the balena dashboard:
+No password goes on the device. Log in once on your own computer with
+`uv run --project tools/creds kiosk-creds login porsche`, which asks for your email,
+password, and a captcha if Porsche wants one, then sets these `data` service variables:
 
 | Variable | Value |
 |---|---|
-| `PORSCHE_TOKEN` | the single line the script prints (keep it private) |
-| `PORSCHE_VIN` | optional: which car, if the account has more than one EV |
-| `PORSCHE_POLL_MINUTES` | optional, default 15 |
+| `PORSCHE_TOKEN` | set by `kiosk-creds login porsche` (never printed) |
+| `PORSCHE_VIN` | set by the same login if the account has more than one EV |
+| `PORSCHE_POLL_MINUTES` | optional, default 15; set it yourself in the dashboard |
 
 The tile `browser/src/tiles/taycan.ts` (`KioskTiles.taycan`, all three zones) shows it,
 and `browser/www/taycan.html` previews it; with no dashboard pages yet, set `KIOSK_URL` to
@@ -221,7 +222,7 @@ and `browser/www/taycan.html` previews it; with no dashboard pages yet, set `KIO
 events (`taycan.battery`) for the bezel arc.
 
 The service keeps the rotated token in the `data` volume. If `/porsche` reports
-`login_needed`, run the script again and paste the new token.
+`login_needed`, run `kiosk-creds login porsche` again.
 
 ### Wireless Tag temperatures (`wirelesstag`)
 
@@ -230,13 +231,13 @@ every 5 minutes. To set it up:
 
 1. Sign in at <https://www.wirelesstag.net/eth/oauth2_apps.html> and register an OAuth2 app.
    If it asks for a redirect URI, use `http://localhost:8765/`.
-2. On a laptop, run `python3 balena/data/tools/wirelesstag_login.py`, enter the client ID
-   and secret, and sign in to Wireless Tag in the browser window it opens.
-3. Add the printed `WIRELESSTAG_TOKEN` as a device variable for the `data` service.
-4. Optional: `WIRELESSTAG_TAGS=Living room,Bedroom,Loft` picks tags and their order.
+2. On your computer, run `uv run --project tools/creds kiosk-creds login wirelesstag`, enter
+   the client ID and secret, and sign in to Wireless Tag in the browser window it opens. It
+   sets `WIRELESSTAG_TOKEN` on the `data` service.
+3. Optional: `WIRELESSTAG_TAGS=Living room,Bedroom,Loft` picks tags and their order.
 
 Only the selected Tag Manager's tags are returned. If the token stops working, the state
-becomes `login_needed`; run the login script again.
+becomes `login_needed`; run `kiosk-creds login wirelesstag` again.
 
 ### Monimoto tracker
 
@@ -246,25 +247,21 @@ the Monimoto app uses. It's **unofficial** (documented by the community
 break when Monimoto changes their app. The tile is `browser/src/tiles/monimoto.ts`;
 after `npm run build`, open `browser/www/tiles/monimoto-preview.html?mock` in a browser to see it in each zone size.
 
-Sign in once from a laptop (it emails you a code):
-
-```sh
-MONIMOTO_APP_BASIC_AUTH='user:pass' python3 balena/data/providers/monimoto.py login you@example.com
-```
-
-`MONIMOTO_APP_BASIC_AUTH` is the app's own HTTP basic login for `/auth` calls
-(`BASIC_AUTH_USER:BASIC_AUTH_PASS` in that integration's `const.py`). Then set these
-device variables:
+Sign in once from your computer with `uv run --project tools/creds kiosk-creds login monimoto`.
+It asks for the app's own HTTP basic login for `/auth` calls (`user:pass`, from
+`BASIC_AUTH_USER:BASIC_AUTH_PASS` in that integration's `const.py`; reused if balena already
+has it) and your email, then the code Monimoto emails you, and sets these `data` service
+variables:
 
 | Variable | Value |
 |---|---|
-| `MONIMOTO_APP_BASIC_AUTH` | same `user:pass` as above |
-| `MONIMOTO_REFRESH_TOKEN` | the token the login printed |
+| `MONIMOTO_APP_BASIC_AUTH` | the app's `user:pass`, set by the login |
+| `MONIMOTO_REFRESH_TOKEN` | set by the login (never printed) |
 | `MONIMOTO_INTERVAL` | optional, seconds between polls (default 600) |
 | `KIOSK_MONIMOTO_DEVICE` | optional, tracker name to show if the account has several |
 
 The provider keeps rotated tokens in the `data` volume. If the tile says
-"Monimoto login needed", run the login again and replace `MONIMOTO_REFRESH_TOKEN`.
+"Monimoto login needed", run `kiosk-creds login monimoto` again.
 
 ## Build a flashable image
 
