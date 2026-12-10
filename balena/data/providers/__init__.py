@@ -31,6 +31,8 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
+from pydantic import BaseModel, ConfigDict
+
 LOG = logging.getLogger("data")
 
 MODULES: list[str] = ["porsche", "wirelesstag"]
@@ -45,35 +47,29 @@ class Severity(enum.StrEnum):
     NEEDS_YOU = "needs_you"  # broken until someone does something
 
 
-@dataclasses.dataclass(frozen=True, kw_only=True)
-class Fix:
+class Fix(BaseModel):
     """What the person should do about an issue.
 
     ``kind="cli"`` means "run ``kiosk-creds login <service>`` on your computer"
     (tools/creds); ``kind="text"`` is free text.
     """
 
+    model_config = ConfigDict(frozen=True)
+
     kind: Literal["cli", "text"]
     service: str | None = None
     text: str | None = None
 
-    def to_json(self) -> dict[str, str]:
-        out: dict[str, str] = {"kind": self.kind}
-        if self.service is not None:
-            out["service"] = self.service
-        if self.text is not None:
-            out["text"] = self.text
-        return out
 
-
-@dataclasses.dataclass(frozen=True, kw_only=True)
-class Issue:
-    """One problem to show on the warnings page.
+class Issue(BaseModel):
+    """One problem to show on the warnings page, as a provider reports it.
 
     ``code`` is a short stable word (``login_needed``, ``stale``,
     ``budget_low``...). The server records when each code was first seen, so
-    returning the same issue on every poll keeps its "since" time.
+    returning the same issue on every check keeps its "since" time.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     code: str
     severity: Severity
@@ -111,7 +107,10 @@ class ProviderError(Exception):
 
 @dataclasses.dataclass(kw_only=True)
 class PollRecord:
-    """The server's bookkeeping for one provider, handed to Provider.health()."""
+    """The server's bookkeeping for one provider, handed to Provider.health().
+
+    Only the server's event loop touches it, so it needs no locking.
+    """
 
     last_ok_at: dt.datetime | None = None
     last_attempt_at: dt.datetime | None = None
@@ -148,8 +147,9 @@ class Provider:
     def health(self, record: PollRecord) -> list[Issue]:  # noqa: ARG002 - for subclasses
         """Return provider-specific issues, beyond the server's common checks.
 
-        Called whenever /health is read, with the server's bookkeeping. Keep it
-        cheap: no network calls; record what you need during poll() instead.
+        Called on the server's event loop whenever /health is read, with the
+        server's bookkeeping. Keep it cheap and synchronous: no network calls;
+        record what you need during poll() instead.
         """
         return []
 
