@@ -25,7 +25,7 @@ from typing import Any
 
 LOG = logging.getLogger("data")
 
-MODULES: list[str] = ["porsche"]
+MODULES: list[str] = ["porsche", "wirelesstag"]
 
 DATA_ROOT = Path(os.environ.get("DATA_DIR", "/data"))
 
