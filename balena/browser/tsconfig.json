@@ -1,0 +1,29 @@
+{
+  // Pages load as file:// in Cog with classic <script src> tags, so every .ts
+  // file here is a plain script: no import/export, no module loader, no bundler.
+  // Shared declarations live in src/types/*.d.ts and are global. Wrap each file's
+  // body in an IIFE (or a block) so its top-level names don't leak between scripts.
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "www",
+    "target": "es2022",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "useUnknownInCatchVariables": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "removeComments": false,
+    "newLine": "lf"
+  },
+  "include": ["src"]
+}
