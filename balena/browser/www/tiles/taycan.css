@@ -1,0 +1,125 @@
+/*
+ * Taycan tile (src/tiles/taycan.ts). Any page that mounts the tile links this.
+ * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ */
+.taycan-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.taycan-tile .pct {
+  font-weight: bold;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.taycan-tile .unit {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.taycan-tile .chg {
+  font-weight: bold;
+  color: var(--ok);
+}
+
+.taycan-tile .line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taycan-tile .sec {
+  color: var(--secondary);
+}
+
+.taycan-tile .note {
+  font-size: var(--small-size);
+  color: var(--muted);
+}
+
+.taycan-tile .note.msg {
+  font-size: 14px;
+}
+
+/* Warn colour for low battery and old data; after .note so it wins. */
+.taycan-tile .low,
+.taycan-tile .old {
+  color: var(--warn);
+}
+
+/* Hero: big percentage, name and range, charging, age. */
+.taycan-tile.z-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  width: var(--hero-width);
+  height: var(--hero-height);
+  text-align: center;
+}
+
+.taycan-tile.z-hero .pct {
+  font-size: 64px;
+}
+
+.taycan-tile.z-hero .pct .unit {
+  font-size: 28px;
+}
+
+.taycan-tile.z-hero .line {
+  max-width: var(--hero-width);
+  font-size: 17px;
+}
+
+/* The age note is also a .line; keep it small. */
+.taycan-tile.z-hero .note {
+  font-size: var(--small-size);
+}
+
+/* Pair cell: the shared cell style (label on top, number below). */
+.taycan-tile.z-pair {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: var(--pair-width);
+  height: var(--pair-height);
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.taycan-tile.z-pair .label {
+  font-size: var(--small-size);
+  color: var(--muted);
+}
+
+.taycan-tile.z-pair .pct {
+  font-size: 20px;
+}
+
+.taycan-tile.z-pair .chg {
+  margin-left: 3px;
+  font-size: 14px;
+  letter-spacing: -0.3px;
+}
+
+/* Cap: one glance line over a small note. */
+.taycan-tile.z-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+  text-align: center;
+}
+
+.taycan-tile.z-cap .glance {
+  font-size: 18px;
+}

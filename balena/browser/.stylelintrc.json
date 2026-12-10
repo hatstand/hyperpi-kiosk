@@ -1,0 +1,38 @@
+{
+  "extends": ["stylelint-config-standard", "stylelint-config-recess-order"],
+  "reportDescriptionlessDisables": true,
+  "reportInvalidScopeDisables": true,
+  "reportNeedlessDisables": true,
+  "rules": {
+    "property-disallowed-list": [
+      ["/^transition/", "/^animation/", "box-shadow", "text-shadow", "filter", "backdrop-filter", "will-change"],
+      { "message": "Pi Zero 2 (gpu_mem=16): no transitions, animations, shadows or blur in kiosk CSS" }
+    ],
+    "function-disallowed-list": [
+      ["/gradient$/", "blur", "drop-shadow"],
+      { "message": "Pi Zero 2 (gpu_mem=16): no gradients, blur or shadows in kiosk CSS" }
+    ],
+    "at-rule-disallowed-list": [
+      ["import", "keyframes", "font-face"],
+      { "message": "No @import (pages link each stylesheet), no @keyframes (no animation on the Pi), no web fonts (DejaVu Sans is installed)" }
+    ],
+    "color-no-hex": [true, { "message": "Use a design token, var(--name), from css/tokens.css" }],
+    "color-named": "never",
+    "declaration-no-important": true,
+    "selector-max-id": 1,
+    "selector-max-compound-selectors": 3,
+    "max-nesting-depth": 0,
+    "font-family-name-quotes": "always-where-recommended",
+    "comment-empty-line-before": ["always", { "except": ["first-nested"], "ignore": ["stylelint-commands", "after-comment"] }]
+  },
+  "overrides": [
+    {
+      "files": ["www/css/tokens.css"],
+      "rules": { "color-no-hex": null }
+    },
+    {
+      "files": ["www/touch-test.css"],
+      "rules": { "color-no-hex": null }
+    }
+  ]
+}
