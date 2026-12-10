@@ -20,32 +20,31 @@
   // Pi Zero 2: no transitions, shadows, blur or gradients; DOM writes only on change.
   const CSS = `
     .taycan-tile { box-sizing: border-box; overflow: hidden; color: var(--fg, #eef2f5);
-      font-family: "DejaVu Sans", sans-serif; }
+      font-family: "DejaVu Sans", sans-serif; font-variant-numeric: tabular-nums; }
     .taycan-tile .pct { font-weight: bold; line-height: 1; white-space: nowrap; }
-    .taycan-tile .pct small { font-size: 0.5em; font-weight: normal; color: var(--muted, #8a96a3); }
+    .taycan-tile .unit { font-size: 12px; font-weight: normal; color: var(--muted, #8a96a3); }
     .taycan-tile .low { color: var(--warn, #f2b84b); }
-    .taycan-tile .chg { color: var(--ok, #5fd38d); }
+    .taycan-tile .chg { color: var(--ok, #5fd38d); font-weight: bold; }
     .taycan-tile .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .taycan-tile .note { color: var(--muted, #8a96a3); }
-    .taycan-tile .msg { font-size: 14px; }
+    .taycan-tile .sec { color: #c9d1d9; }
+    .taycan-tile .note { color: var(--muted, #8a96a3); font-size: 12px; }
     .taycan-tile .old { color: var(--warn, #f2b84b); }
-    .taycan-tile .bar { height: 10px; border-radius: 5px; background: #222a33; overflow: hidden; }
-    .taycan-tile .bar span { display: block; height: 100%; background: var(--fg, #eef2f5); }
-    .taycan-tile .bar span.chg { background: var(--ok, #5fd38d); }
-    .taycan-tile .bar span.low { background: var(--warn, #f2b84b); }
-    .taycan-tile.z-hero { width: 368px; height: 160px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
-    .taycan-tile.z-hero .top { display: flex; align-items: baseline; gap: 14px; }
+    .taycan-tile .msg { font-size: 14px; }
+    .taycan-tile.z-hero { width: 368px; height: 160px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 4px; text-align: center; }
     .taycan-tile.z-hero .pct { font-size: 64px; }
-    .taycan-tile.z-hero .name { font-size: 18px; color: var(--muted, #8a96a3); }
-    .taycan-tile.z-hero .line { font-size: 18px; }
-    .taycan-tile.z-hero .note { font-size: 13px; }
-    .taycan-tile.z-pair { width: 134px; height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
-    .taycan-tile.z-pair .pct { font-size: 32px; }
-    .taycan-tile.z-pair .line { font-size: 14px; }
-    .taycan-tile.z-cap { width: 220px; height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: center; }
-    .taycan-tile.z-cap .line { font-size: 18px; }
-    .taycan-tile.z-cap .line b { font-size: 22px; }
-    .taycan-tile.z-cap .note { font-size: 13px; }
+    .taycan-tile.z-hero .pct .unit { font-size: 28px; }
+    .taycan-tile.z-hero .line { font-size: 17px; max-width: 368px; }
+    .taycan-tile.z-hero .note { font-size: 12px; }
+    /* Pair cell: the shared cell style (label on top, number below). */
+    .taycan-tile.z-pair { width: 134px; height: 64px; background: #11161c; border-radius: 12px;
+      padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; }
+    .taycan-tile.z-pair .label { font-size: 12px; color: var(--muted, #8a96a3); }
+    .taycan-tile.z-pair .pct { font-size: 20px; }
+    .taycan-tile.z-pair .chg { font-size: 14px; margin-left: 3px; letter-spacing: -0.3px; }
+    .taycan-tile.z-cap { width: 220px; height: 60px; display: flex; flex-direction: column;
+      justify-content: center; gap: 3px; text-align: center; }
+    .taycan-tile.z-cap .glance { font-size: 18px; }
   `;
 
   function injectCss() {
@@ -115,8 +114,9 @@
       window.dispatchEvent(new CustomEvent("kiosk:value", { detail }));
     }
 
+    // The number stays --fg; amber only when low (warnings only). Charging is shown as text in --ok.
     function pctClass() {
-      return car.charging ? "chg" : car.battery_percent <= LOW_PERCENT ? "low" : "";
+      return car.battery_percent <= LOW_PERCENT ? "low" : "";
     }
 
     // "Charging 11 kW until 06:30", "Charged", or "" when unplugged.
@@ -125,7 +125,7 @@
       if (car.charging) {
         const kw = car.charging_kw ? ` ${Math.round(car.charging_kw)} kW` : "";
         const until = !short && car.charge_finish_at ? ` until ${hhmm(car.charge_finish_at)}` : "";
-        return `<span class="chg">${short ? "⚡" : "Charging"}${kw}${until}</span>`;
+        return `<span class="chg">${short ? "charging" : "Charging"}${kw}${until}</span>`;
       }
       if (st === "CHARGING_COMPLETED") return short ? "Charged" : `Charged to ${car.charge_target_percent || car.battery_percent}%`;
       return "";
@@ -153,18 +153,22 @@
       const range = typeof car.range_km === "number" ? `${car.range_km} km` : "";
       const name = esc(config.KIOSK_TAYCAN_NAME || car.name || "Taycan");
       if (zone === "pair") {
-        return `<div class="pct ${pctClass()}">${pct}<small>%</small></div>
-          <div class="line">${chargingText(true) || range || name}</div>`;
+        // Home page cell: "Taycan · 312 km" over "78% charging".
+        const label = [name, range].filter(Boolean).join(" · ");
+        const chg = car.charging ? `<span class="chg">charging</span>` : "";
+        return `<div class="label line">${label}</div>
+          <div class="line"><span class="pct ${car.battery_percent <= LOW_PERCENT ? "low" : ""}">${pct}<span class="unit">%</span></span>${chg}</div>`;
       }
       if (zone === "cap") {
         const extra = chargingText(true) || range;
-        return `<div class="line"><b class="${pctClass()}">${pct}%</b>${extra ? " · " + extra : ""}</div>
+        return `<div class="line glance"><b class="${pctClass()}">${pct}%</b>${extra ? ` <span class="sec">· ${extra}</span>` : ""}</div>
           <div class="note line">${name} · ${updatedNote()}</div>`;
       }
-      const details = [range, chargingText(false)].filter(Boolean).join(" · ");
-      return `<div class="top"><span class="pct ${pctClass()}">${pct}<small>%</small></span><span class="name line">${name}</span></div>
-        <div class="bar"><span class="${pctClass()}" style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>
-        <div class="line">${details || "&nbsp;"}</div>
+      // Garage hero: the bezel ring (driven by kiosk:value) draws the level, so no bar here.
+      const chg = chargingText(false);
+      return `<div class="pct ${pctClass()}">${pct}<span class="unit">%</span></div>
+        <div class="line sec">${[name, range].filter(Boolean).join(" · ")}</div>
+        ${chg ? `<div class="line">${chg}</div>` : ""}
         <div class="note line">${updatedNote()}</div>`;
     }
 
