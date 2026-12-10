@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Monimoto tile preview</title>
-<!-- Shows the tile in each zone size. Add ?mock to use canned data instead of the sidecar. -->
+<!-- Shows the tile in each zone size (src/tiles/monimoto-preview.ts). Add ?mock to use canned data instead of the sidecar. -->
 <style>
   :root { --bg: #05070a; --fg: #eef2f5; --muted: #8a96a3; --ok: #5fd38d; --warn: #f2b84b; }
   body { background: var(--bg); color: var(--fg); font-family: "DejaVu Sans", sans-serif; margin: 16px; }
@@ -15,25 +15,7 @@
 <h4>hero 368x160</h4><div class="box" id="hero" style="width:368px;height:160px"></div>
 <h4>pair 134x64</h4><div class="box" id="pair" style="width:134px;height:64px"></div>
 <h4>cap 220x60</h4><div class="box" id="cap" style="width:220px;height:60px"></div>
-<script>
-if (location.search.includes("mock")) {
-  const now = Date.now() / 1000;
-  const mock = {
-    status: "ok", checked_at: new Date().toISOString(),
-    devices: [{
-      name: "Ducati", state: "Armed", tracking: false, battery_pct: 82, battery_low: false,
-      charging: false, fob_battery_pct: 64, temperature_c: 9, last_report_at: now - 3 * 3600,
-      last_message: "Daily check-in", location: null,
-    }],
-  };
-  window.fetch = async () => new Response(JSON.stringify(mock), { status: 200 });
-}
-</script>
 <script src="monimoto.js"></script>
-<script>
-for (const zone of ["hero", "pair", "cap"]) {
-  window.KioskTiles.monimoto.mount(document.getElementById(zone), { config: window.KIOSK_CONFIG || {}, zone });
-}
-</script>
+<script src="monimoto-preview.js"></script>
 </body>
 </html>

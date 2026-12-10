@@ -93,8 +93,8 @@ rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to a
 `data/providers/monimoto.py` reads a Monimoto motorbike tracker through the cloud API
 the Monimoto app uses. It's **unofficial** (documented by the community
 [monimoto_hassio](https://github.com/Memphius/monimoto_hassio) integration) and may
-break when Monimoto changes their app. The tile is `browser/www/tiles/monimoto.js`;
-open `tiles/monimoto-preview.html?mock` in a browser to see it in each zone size.
+break when Monimoto changes their app. The tile is `browser/src/tiles/monimoto.ts`;
+after `npm run build`, open `browser/www/tiles/monimoto-preview.html?mock` in a browser to see it in each zone size.
 
 Sign in once from a laptop (it emails you a code):
 
