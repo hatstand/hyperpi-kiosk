@@ -351,6 +351,10 @@ ESB's 50 kW chargers on Brewery Rd (870 m):
 ]
 ```
 
+On pages that load `health.js`, the tile reports to `window.KioskHealth` as `chargers`:
+failed fetches, a missing or invalid `KIOSK_EV_SITES` (needs you), and OEVM statuses more
+than three hours old even when fetches succeed.
+
 OEVM's `working` status (in service, availability not published) shows as a hollow
 light dot and doesn't count as free. Run `npm run build`, then open `www/chargers.html` in
 a desktop browser to see all three tile sizes with made-up data.

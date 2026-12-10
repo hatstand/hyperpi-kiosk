@@ -21,6 +21,9 @@
 //   KIOSK_EV_EVERY_S  how often to check, in seconds (default 900; OEVM updates hourly)
 //   KIOSK_EV_OEVM_URL OEVM data folder (default https://mcrdavid.github.io/OEVM/data)
 //
+// Health: reports to window.KioskHealth (src/health.ts) as source "chargers" when the
+// page loads health.js first: fetch failures, settings problems and OEVM falling behind.
+//
 // Styles: www/tiles/chargers.css (with css/tokens.css). A page that mounts this
 // tile links both. Pi Zero 2: DOM writes only on change.
 
@@ -51,6 +54,8 @@ interface KioskTileRegistry {
   chargers?: KioskTile & {
     _summarise(site: EvSite, key: string, detail: OevmDetail | undefined, live: OevmLiveShard | undefined): EvSummary;
     _parseSites(raw: string | undefined): EvSite[];
+    _configIssues(raw: string | undefined, sites: readonly EvSite[]): KioskIssueInput[];
+    _staleIssues(sites: readonly EvSite[], results: readonly (EvSummary | null)[], now: number): KioskIssueInput[];
   };
 }
 
@@ -109,6 +114,43 @@ interface KioskTileRegistry {
       sites.push(site);
     }
     return sites;
+  }
+
+  // Health: settings problems are for John to fix on the device ("needs_you").
+  const SET_SITES: KioskFix = { kind: "text", text: "Set the KIOSK_EV_SITES device variable in balena (see balena/README.md, EV charger tile)." };
+
+  function configIssues(raw: string | undefined, sites: readonly EvSite[]): KioskIssueInput[] {
+    if (!raw) {
+      return [{ code: "not_configured", severity: "needs_you", title: "No charger sites set", fix: SET_SITES }];
+    }
+    let listed = 0;
+    try {
+      const v: unknown = JSON.parse(raw);
+      listed = Array.isArray(v) ? v.length : 0;
+    } catch {
+      return [{ code: "bad_config", severity: "needs_you", title: "Charger sites setting isn't valid JSON", fix: SET_SITES }];
+    }
+    if (!sites.length) {
+      return [{ code: "bad_config", severity: "needs_you", title: "No usable charger sites", detail: "No entry in KIOSK_EV_SITES has a 16-hex-digit oevm key.", fix: SET_SITES }];
+    }
+    if (sites.length < listed) {
+      return [{ code: "bad_site", severity: "soon", title: `${listed - sites.length} charger site${listed - sites.length === 1 ? "" : "s"} skipped`, detail: "Entries without a 16-hex-digit oevm key are ignored.", fix: SET_SITES }];
+    }
+    return [];
+  }
+
+  // OEVM itself can fall behind (its hourly refresh stops) while our fetches still
+  // succeed, so check the statuses' own read time too.
+  function staleIssues(sites: readonly EvSite[], results: readonly (EvSummary | null)[], now: number): KioskIssueInput[] {
+    const old = sites.filter((_, i) => { const r = results[i]; return r && r.at && now - r.at > STALE_MS; });
+    if (!old.length) return [];
+    const oldest = Math.min(...results.filter((r): r is EvSummary => !!r && r.at > 0).map(r => r.at));
+    const hours = Math.round((now - oldest) / 3600_000);
+    return [{
+      code: "source_stale", severity: "soon",
+      title: `Charger statuses ${hours} h old`,
+      detail: `OEVM hasn't published newer statuses for ${old.map(s => s.name ?? s.oevm[0]).join(", ")}. It refreshes hourly; the operator's feed or OEVM's refresh may be down.`,
+    }];
   }
 
   const empty = (): EvSummary => ({ free: 0, busy: 0, down: 0, unk: 0, total: 0, maxKw: 0, evses: [], at: 0 });
@@ -258,11 +300,15 @@ interface KioskTileRegistry {
     if (existing) return existing;
 
     const sites = parseSites(config["KIOSK_EV_SITES"]);
+    const fromConfig = configIssues(config["KIOSK_EV_SITES"], sites);
     const base = (config["KIOSK_EV_OEVM_URL"] ?? "https://mcrdavid.github.io/OEVM/data").replace(/\/+$/, "");
     const everyMs = Math.max(60, Number(config["KIOSK_EV_EVERY_S"]) || 900) * 1000;
     const details = new Map<string, { got: number; detail: OevmDetail }>();
     const p: Poller = { sites, results: sites.map(() => null), listeners: new Set() };
     const notify = (): void => p.listeners.forEach(fn => fn());
+    // One reporter per page (source() returns the same one for the same id).
+    const health = window.KioskHealth?.source({ source: "chargers", label: "EV chargers", staleAfterMs: 3 * everyMs });
+    health?.issues(fromConfig);
 
     // Sites in the same shard share one status file per round.
     async function refresh(): Promise<void> {
@@ -278,6 +324,7 @@ interface KioskTileRegistry {
         }
         return s;
       };
+      const failed: string[] = [];
       await Promise.all(sites.map(async (s, i) => {
         try {
           const parts = await Promise.all(s.oevm.map(async key => {
@@ -292,8 +339,12 @@ interface KioskTileRegistry {
           p.results[i] = merge(parts);
         } catch (e) {
           console.warn("chargers: fetch failed", s.name ?? s.oevm.join(","), e);   // keep the previous answer
+          failed.push(e instanceof Error ? e.message.replace(/^(\d+) .*$/, "HTTP $1") : "fetch failed");
         }
       }));
+      if (failed.length) health?.failed(`${failed.length} of ${sites.length} sites: ${failed[0] ?? ""}`);
+      else health?.ok();
+      health?.issues([...fromConfig, ...staleIssues(sites, p.results, Date.now())]);
       notify();
     }
 
@@ -327,5 +378,5 @@ interface KioskTileRegistry {
     },
   };
 
-  (window.KioskTiles ??= {}).chargers = { ...tile, _summarise: summarise, _parseSites: parseSites };
+  (window.KioskTiles ??= {}).chargers = { ...tile, _summarise: summarise, _parseSites: parseSites, _configIssues: configIssues, _staleIssues: staleIssues };
 })();
