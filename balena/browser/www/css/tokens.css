@@ -1,0 +1,38 @@
+/*
+ * Kiosk design tokens: the one place colours and shared sizes are defined.
+ * Source of truth is the design system canvas; keep this file in step with it.
+ * Every page links this first, and every other stylesheet uses var(--name)
+ * (Stylelint rejects hex colours anywhere else).
+ */
+:root {
+  /* Colour */
+  --bg: #05070a;
+  --fg: #eef2f5;
+  --muted: #8a96a3;
+  --secondary: #c9d1d9;
+  --cell-bg: #11161c;
+  --ok: #5fd38d;
+  --warn: #f2b84b; /* warnings only: delays, low battery, stale data */
+  --bad: #ff7a6b; /* "needs you" warnings: text and solid dot */
+  --bad-bg: #2a1513; /* background behind --bad */
+  --bus-red: #e1251b; /* route badges only */
+  --on-bus-red: #fff;
+  --dot-off: #3a434d;
+
+  /* Type */
+  --font: "DejaVu Sans", sans-serif;
+  --title-size: 13px;
+  --small-size: 12px;
+
+  /* Cell (pair zone and any boxed value) */
+  --cell-radius: 12px;
+  --cell-padding: 8px 10px;
+
+  /* Zones on the 480x480 round screen */
+  --cap-width: 220px;
+  --cap-height: 60px;
+  --hero-width: 368px;
+  --hero-height: 160px;
+  --pair-width: 134px;
+  --pair-height: 64px;
+}
