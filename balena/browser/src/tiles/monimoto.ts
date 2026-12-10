@@ -6,42 +6,15 @@
 //   pair (134x64):  a design-system cell: "Bike tracker" over "Armed · 82%"
 //   cap  (220x60):  one line, "Bike Armed · 82% · 3h"
 //
+// Styles are in www/tiles/monimoto.css; pages that mount the tile link it.
+//
 // Config (window.KIOSK_CONFIG, from KIOSK_* device variables):
 //   KIOSK_DATA_URL         sidecar base URL, default http://127.0.0.1:8081
 //   KIOSK_MONIMOTO_DEVICE  tracker name to show when the account has several
 (() => {
   const POLL_MS = 60_000;
-  const CSS = `
-    .mm { width: 100%; height: 100%; box-sizing: border-box; overflow: hidden;
-          display: flex; flex-direction: column; justify-content: center;
-          font-family: "DejaVu Sans", sans-serif; color: var(--fg, #eef2f5);
-          font-variant-numeric: tabular-nums; }
-    .mm .l1, .mm .l2, .mm .l3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mm .muted { color: var(--muted, #8a96a3); }
-    .mm .warn { color: var(--warn, #f2b84b); }
-    .mm .ok { color: var(--ok, #5fd38d); }
-    /* Design-system cell: #11161c, radius 12, padding 8px 10px, 12px muted label. */
-    .mm.pair { background: #11161c; border-radius: 12px; padding: 8px 10px; justify-content: flex-start; }
-    .mm.pair .l1 { font-size: 12px; color: var(--muted, #8a96a3); }
-    .mm.pair .l2 { font-size: 14px; margin-top: 6px; }
-    .mm.pair .l2 b { font-weight: bold; }
-    .mm.cap { flex-direction: row; align-items: center; justify-content: center; font-size: 17px; }
-    .mm.hero { align-items: flex-start; padding: 0 8px; }
-    .mm.hero .l1 { font-size: 30px; font-weight: bold; width: 100%; }
-    .mm.hero .l2 { font-size: 20px; margin-top: 8px; color: #c9d1d9; }
-    .mm.hero .l3 { font-size: 16px; margin-top: 6px; width: 100%; }
-  `;
-
   /** Up to three lines of trusted HTML (all data is escaped before it gets here). */
   interface View { l1: string; l2?: string; l3?: string }
-
-  function injectCss(): void {
-    if (document.getElementById("mm-tile-css")) return;
-    const s = document.createElement("style");
-    s.id = "mm-tile-css";
-    s.textContent = CSS;
-    document.head.appendChild(s);
-  }
 
   const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (s: string | null | undefined): string => String(s ?? "").replace(/[&<>"]/g, c => ESCAPES[c] ?? c);
@@ -106,7 +79,6 @@
 
   const tile: KioskTile = {
     mount(el, ctx) {
-      injectCss();
       const zone = ctx.zone;
       const base = (ctx.config["KIOSK_DATA_URL"] ?? "http://127.0.0.1:8081").replace(/\/$/, "");
       const url = `${base}/monimoto`;
@@ -114,7 +86,7 @@
 
       el.innerHTML = "";
       const root = document.createElement("div");
-      root.className = `mm ${zone}`;
+      root.className = `monimoto-tile z-${zone}`;
       el.appendChild(root);
 
       let data: MonimotoState | null = null;
