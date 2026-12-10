@@ -18,10 +18,10 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
-| `browser/src/tiles/chargers.ts` | EV charger tile: live free/total chargers from OCPI open-data feeds and Google Places. Mounts into `hero`, `pair` or `cap` zones |
-| `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
+| `browser/src/tiles/chargers.ts` | EV charger tile: live free/total chargers from OCPI open-data feeds and Google Places. Mounts into `hero`, `pair` or `cap` zones |
+| `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
