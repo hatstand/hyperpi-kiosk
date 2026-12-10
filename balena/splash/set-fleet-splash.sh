@@ -24,28 +24,34 @@ if [ "${#VALUE}" -gt 10000 ]; then
     exit 1
 fi
 
+# --fail-with-body: on an HTTP error, print the API's reason before failing.
 api() {
-    curl -fsS -H "Authorization: Bearer $BALENA_TOKEN" -H 'Content-Type: application/json' "$@"
+    curl -sS --fail-with-body -H "Authorization: Bearer $BALENA_TOKEN" \
+        -H 'Content-Type: application/json' "$@"
 }
 
 SLUG=$(printf %s "$BALENA_FLEET" | tr '[:upper:]' '[:lower:]')
-FLEET_ID=$(api -G "$API/application" --data-urlencode "\$filter=slug eq '$SLUG'" \
-    --data-urlencode '$select=id' | jq -er '.d[0].id')
+# Capture each response before parsing it, so a failed request stops the script
+# (in a pipeline, set -e only sees the last command's status).
+FLEETS=$(api -G "$API/application" --data-urlencode "\$filter=slug eq '$SLUG'" \
+    --data-urlencode '$select=id')
+FLEET_ID=$(printf %s "$FLEETS" | jq -er '.d[0].id')
 
-EXISTING=$(api -G "$API/application_config_variable" \
-    --data-urlencode "\$filter=application eq $FLEET_ID and name eq '$NAME'" \
-    --data-urlencode '$select=id,value' | jq -c '.d[0] // empty')
-
-BODY=$(jq -cn --argjson app "$FLEET_ID" --arg name "$NAME" --arg value "$VALUE" \
-    '{application: $app, name: $name, value: $value}')
+# All of the fleet's config variables, filtered as in balena's API docs; pick ours in jq.
+VARS=$(api -G "$API/application_config_variable" \
+    --data-urlencode "\$filter=application eq $FLEET_ID")
+EXISTING=$(printf %s "$VARS" | jq -c --arg name "$NAME" '[.d[] | select(.name == $name)][0] // empty')
 
 if [ -z "$EXISTING" ]; then
     echo "==> setting $NAME on $BALENA_FLEET (devices reboot once to apply it)"
+    BODY=$(jq -cn --argjson app "$FLEET_ID" --arg name "$NAME" --arg value "$VALUE" \
+        '{application: $app, name: $name, value: $value}')
     api -X POST "$API/application_config_variable" -d "$BODY" >/dev/null
 elif [ "$(printf %s "$EXISTING" | jq -r .value)" = "$VALUE" ]; then
     echo "==> $NAME on $BALENA_FLEET is already up to date"
 else
     echo "==> updating $NAME on $BALENA_FLEET (devices reboot once to apply it)"
     VAR_ID=$(printf %s "$EXISTING" | jq -r .id)
+    BODY=$(jq -cn --arg value "$VALUE" '{value: $value}')
     api -X PATCH "$API/application_config_variable($VAR_ID)" -d "$BODY" >/dev/null
 fi
