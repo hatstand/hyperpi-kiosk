@@ -22,6 +22,8 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
+| `browser/src/tiles/chargers.ts` | EV charger tile: free/total chargers at chosen sites, from OEVM's published open data. Mounts into `hero`, `pair` or `cap` zones |
+| `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
@@ -252,3 +254,49 @@ for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also dro
   blanking backlight-only. The kiosk never DPMS-blanks.
 - **OS updates:** the custom `.dtbo` lives on the boot partition. After a balenaOS host OS
   update, check it's still in `/mnt/boot/overlays`.
+
+## EV charger tile
+
+`src/tiles/chargers.ts` (built to `www/tiles/chargers.js`, styled by
+`www/tiles/chargers.css`) shows free/total chargers at chosen sites, read from
+[OEVM](https://github.com/MCRDavid/OEVM). OEVM collects about 50 UK operators' open-data
+feeds (required by the Public Charge Point Regulations 2023) and republishes them as
+static files on GitHub Pages, so the kiosk needs no keys. For each site the tile reads the
+daily detail file `data/loc/<xx>/<key>.json` and the hourly status shard
+`data/live/<xx>.json`, and combines them the way OEVM's own map does. Statuses are up to
+about an hour old. The hero row shows when they were read, and the tile flags them as
+stale after three hours. Operator data is used under the Open Government Licence; OEVM
+lists each operator's attribution. Source London (TotalEnergies) publishes no feed, so
+it isn't covered.
+
+Set these as balena device variables:
+
+- `KIOSK_EV_SITES`: JSON array, nearest first, of `{"name", "oevm", "evses"?, "minKw"?}`.
+  `oevm` is the 16-hex-digit location key (the detail file's name). `evses` limits a site
+  to particular EVSE uids, and `minKw` skips slower EVSEs (e.g. `50` for rapid only).
+  `oevm` can also be a list of keys, summed into one row, which suits a street's
+  lamp-post chargers.
+- `KIOSK_EV_EVERY_S`: how often to check, default 900. GitHub Pages caches the files for
+  10 minutes, so checking more often gains little.
+- `KIOSK_EV_OEVM_URL`: overrides the data folder (default
+  `https://mcrdavid.github.io/OEVM/data`).
+
+For example, the chargers nearest the 153's Ellington Street stops (picked 2026-12-10
+from `locations.geojson`): the lamp posts within about 200 m, bp pulse's 50 kW pair on
+Sheringham Rd (160 m), Shell's 50 kW pair at Little Waitrose, Holloway Rd (540 m), and
+ESB's 50 kW chargers on Brewery Rd (870 m):
+
+```json
+[
+  {"name": "Ellington & Bride St", "oevm": ["b3d6cb38a5913672", "b615f97c4e39bc4e",
+    "eb9fe9eacf69d993", "5d9f472afdd65b0e", "4c663e7d6071b2c5", "cc98bc9e08096a7f",
+    "ac9e8dde71d595c1"]},
+  {"name": "Sheringham Rd bp", "oevm": "962d0f8aad653fde"},
+  {"name": "Holloway Rd Shell", "oevm": "0c1dc13e25542ea9"},
+  {"name": "Brewery Rd ESB", "oevm": "052fb8fab9941063", "minKw": 50}
+]
+```
+
+OEVM's `working` status (in service, availability not published) shows as a hollow
+light dot and doesn't count as free. Run `npm run build`, then open `www/chargers.html` in
+a desktop browser to see all three tile sizes with made-up data.
