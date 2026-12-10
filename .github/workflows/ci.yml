@@ -60,9 +60,26 @@ jobs:
       # Typecheck and emit in one pass; the Docker build compiles again for the image.
       - run: npm run build
 
+  data:
+    name: Data sidecar (ruff, ty, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: balena/data
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - run: uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
+      - run: uv run --no-project ruff format --check
+      - run: uv run --no-project ruff check
+      - run: uv run --no-project ty check
+      - run: uv run --no-project pytest
+
   balena:
     name: balena release (draft on PRs, final on main)
-    needs: [touch, overlay, web]
+    needs: [touch, overlay, web, data]
     runs-on: ubuntu-latest
     # Needs the BALENA_TOKEN secret and BALENA_FLEET variable. Skip (rather than fail)
     # until they're configured, and for PRs from forks, which don't get secrets.

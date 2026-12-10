@@ -1,1 +1,7 @@
 porsche-login.py
+pyproject.toml
+requirements-dev.txt
+tests/
+.venv/
+.ruff_cache/
+.pytest_cache/
