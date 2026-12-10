@@ -7,7 +7,7 @@ to a Porsche ID with 2FA turned on.
 Reads the server-cached overview only, so polling never wakes the car.
 
 Settings (balena device variables):
-  PORSCHE_TOKEN         token JSON printed by ../porsche-login.py (required)
+  PORSCHE_TOKEN         token JSON set by `kiosk-creds login porsche` (required)
   PORSCHE_VIN           which car, if the Porsche ID has more than one EV
   PORSCHE_POLL_MINUTES  default 15
 
@@ -48,7 +48,7 @@ class Porsche(Provider):
     name = "porsche"
     label = "Porsche Taycan"
     creds_service = "porsche"
-    token_var = "PORSCHE_TOKEN"  # noqa: S105 - a variable name, not a secret
+    issued_at_var = "PORSCHE_TOKEN_ISSUED_AT"
 
     def __init__(self, seed: str, vin: str | None, interval_minutes: int) -> None:
         self.seed = seed

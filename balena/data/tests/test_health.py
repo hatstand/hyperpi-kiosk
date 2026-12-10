@@ -20,7 +20,7 @@ class Fake(Provider):
     label = "Fake source"
     interval = 60
     creds_service = "fake-creds"
-    token_var = "FAKE_TOKEN"  # noqa: S105
+    issued_at_var = "FAKE_TOKEN_ISSUED_AT"
 
     def __init__(self, extra: list[Issue] | None = None) -> None:
         self.extra = extra or []

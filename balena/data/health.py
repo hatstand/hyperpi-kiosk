@@ -48,7 +48,7 @@ class ReportedIssue(Issue):
 
 
 class AuthInfo(_Model):
-    issued_at: str  # as the credentials CLI wrote it into <TOKEN_VAR>_ISSUED_AT
+    issued_at: str  # as the credentials CLI wrote it into the provider's issued_at_var
 
 
 class SourceHealth(_Model):
@@ -139,7 +139,7 @@ class Tracker:
         ]
 
         auth = None
-        if p.token_var is not None and (issued := os.environ.get(f"{p.token_var}_ISSUED_AT")) is not None:
+        if p.issued_at_var is not None and (issued := os.environ.get(p.issued_at_var)) is not None:
             auth = AuthInfo(issued_at=issued)
 
         return SourceHealth(
