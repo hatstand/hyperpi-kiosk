@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict
 
 LOG = logging.getLogger("data")
 
-MODULES: list[str] = ["porsche", "wirelesstag", "monimoto"]
+MODULES: list[str] = ["porsche", "wirelesstag"]
 
 DATA_ROOT = Path(os.environ.get("DATA_DIR", "/data"))
 

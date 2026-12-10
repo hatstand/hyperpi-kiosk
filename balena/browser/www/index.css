@@ -88,6 +88,12 @@
   height: var(--pair-height);
 }
 
+/* A pair row with a single tile (Garage, after Monimoto was removed): centre it. */
+.pair.one {
+  left: calc((480px - var(--pair-width)) / 2);
+  grid-template-columns: var(--pair-width);
+}
+
 .caption {
   position: absolute;
   top: 392px;

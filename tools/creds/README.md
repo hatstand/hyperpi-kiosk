@@ -19,7 +19,6 @@ From this directory (or anywhere, with `uv run --project tools/creds`):
 
     uv run kiosk-creds status                     # what's set, and where (never the values)
     uv run kiosk-creds login porsche              # PORSCHE_TOKEN (+ PORSCHE_VIN)
-    uv run kiosk-creds login monimoto             # MONIMOTO_REFRESH_TOKEN (+ MONIMOTO_APP_BASIC_AUTH)
     uv run kiosk-creds login wirelesstag          # WIRELESSTAG_TOKEN
 
 Each `login` asks where the variables should go: one device, or every device in
@@ -35,7 +34,6 @@ so the kiosk can show how long ago you logged in.
 | Command | Needs from you |
 | --- | --- |
 | `login porsche` | Porsche ID email and password (sent only to Porsche; 2FA accounts aren't supported), and a captcha if Porsche asks, shown in your browser |
-| `login monimoto` | The Monimoto app's API credentials (`user:pass`, reused from balena if already set), your account email, and the code Monimoto emails you |
 | `login wirelesstag` | Client ID and secret of an app you register at <https://www.wirelesstag.net/eth/oauth2_apps.html> with redirect URI `http://localhost:8765/`; you then sign in in your browser |
 
 ## Development

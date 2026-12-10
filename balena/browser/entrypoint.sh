@@ -54,6 +54,6 @@ udevadm settle --timeout=10
 
 echo "kiosk: opening $KIOSK_URL"
 # The browser doesn't need the data sidecar's credentials in its environment.
-secrets=$(env | sed -n 's/^\(\(PORSCHE\|MONIMOTO\|WIRELESSTAG\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
+secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
 # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
 exec env $secrets cog --platform=drm ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"

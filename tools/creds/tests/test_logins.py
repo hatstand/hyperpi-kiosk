@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import socket
 import threading
 import urllib.error
@@ -9,43 +8,7 @@ import urllib.request
 import httpx
 import pytest
 
-from kiosk_creds import monimoto, wirelesstag
-
-
-def test_monimoto_login_flow() -> None:
-    def handle(request: httpx.Request) -> httpx.Response:
-        assert request.headers["Authorization"] == "Basic dTpw"  # u:p
-        body = json.loads(request.content)
-        if request.url.path == "/auth/login":
-            assert body["email"] == "me@example.com"
-            return httpx.Response(200, json={"uid": "u1", "email_challenge": "ch"})
-        assert request.url.path == "/auth/confirm"
-        assert (body["uid"], body["email_challenge"], body["email_code"]) == ("u1", "ch", 123456)
-        return httpx.Response(200, json={"access_token": "a", "refresh_token": "r"})
-
-    auth = monimoto.MonimotoAuth("u:p", transport=httpx.MockTransport(handle))
-    challenge = auth.request_code(" Me@Example.com ")
-    assert auth.confirm(challenge, "123456") == "r"
-
-
-def test_monimoto_rejects_bad_input() -> None:
-    with pytest.raises(monimoto.LoginError, match="user:pass"):
-        monimoto.MonimotoAuth("nocolon")
-    refuse = httpx.MockTransport(lambda _r: httpx.Response(401))
-    with pytest.raises(monimoto.LoginError, match="refused"):
-        monimoto.MonimotoAuth("u:p", transport=refuse).request_code("x@example.com")
-
-
-def test_monimoto_error_shows_server_message_only() -> None:
-    def handle(_r: httpx.Request) -> httpx.Response:
-        return httpx.Response(417, json={"message": "Phone number required", "uid": "secret-uid"})
-
-    with pytest.raises(monimoto.LoginError) as e:
-        monimoto.MonimotoAuth("u:p", transport=httpx.MockTransport(handle)).request_code("x@example.com")
-    assert str(e.value) == "Monimoto /auth/login returned 417: Phone number required"
-    plain = httpx.MockTransport(lambda _r: httpx.Response(417, text="<html>nope</html>"))
-    with pytest.raises(monimoto.LoginError, match=r"returned 417$"):
-        monimoto.MonimotoAuth("u:p", transport=plain).request_code("x@example.com")
+from kiosk_creds import wirelesstag
 
 
 def test_wirelesstag_exchange_and_check() -> None:
