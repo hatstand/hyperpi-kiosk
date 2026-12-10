@@ -4,28 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=480, height=480, user-scalable=no">
 <title>Home temperatures</title>
-<!-- Standalone page (KIOSK_URL=file:///srv/wirelesstag.html), also a preview
-     of the tile's zones until the swipeable layout lands. -->
+<!-- Standalone page (KIOSK_URL=file:///srv/wirelesstag.html) previewing the
+     tile in all three zones until the swipeable layout lands. -->
 <style>
   :root { --bg: #05070a; --fg: #eef2f5; --muted: #8a96a3; --ok: #5fd38d; --warn: #f2b84b; }
   html, body { margin: 0; width: 480px; height: 480px; background: var(--bg); color: var(--fg);
     overflow: hidden; font-family: "DejaVu Sans", sans-serif; user-select: none; }
-  #face { position: absolute; inset: 0; border-radius: 50%; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 14px; }
-  #clock { font-size: 64px; font-weight: bold; line-height: 1; }
+  /* Zone positions from the design system (dashboard-tiles.md). */
+  #cap { position: absolute; left: 130px; top: 72px; width: 220px; height: 60px; }
+  #hero { position: absolute; left: 56px; top: 136px; width: 368px; height: 160px; }
+  #pair { position: absolute; left: 103px; top: 302px; width: 274px; height: 64px; display: flex; gap: 6px; }
+  #pair > div { width: 134px; height: 64px; }
+  #caption { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font-size: 12px; color: var(--muted); }
 </style>
 <script src="tiles/wirelesstag.js"></script>
 </head>
 <body>
-<div id="face">
-  <div id="clock">--:--</div>
-  <div id="hero"></div>
-</div>
+<div id="cap"></div>
+<div id="hero"></div>
+<div id="pair"><div id="pair1"></div><div></div></div>
+<div id="caption">Home temperatures</div>
 <script>
-  const pad = n => String(n).padStart(2, "0");
-  const tick = () => { const d = new Date(); document.getElementById("clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  tick(); setInterval(tick, 10_000);
-  KioskTiles.wirelesstag.mount(document.getElementById("hero"), { config: window.KIOSK_CONFIG, zone: "hero" });
+  const ctx = zone => ({ config: window.KIOSK_CONFIG, zone });
+  KioskTiles.wirelesstag.mount(document.getElementById("hero"), ctx("hero"));
+  KioskTiles.wirelesstag.mount(document.getElementById("cap"), ctx("cap"));
+  KioskTiles.wirelesstag.mount(document.getElementById("pair1"), ctx("pair"));
 </script>
 </body>
 </html>
