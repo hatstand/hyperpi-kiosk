@@ -18,6 +18,8 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
+| `browser/src/tiles/chargers.ts` | EV charger tile: live free/total chargers from OCPI open-data feeds and Google Places. Mounts into `hero`, `pair` or `cap` zones |
+| `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
@@ -190,3 +192,30 @@ for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also dro
   blanking backlight-only. The kiosk never DPMS-blanks.
 - **OS updates:** the custom `.dtbo` lives on the boot partition. After a balenaOS host OS
   update, check it's still in `/mnt/boot/overlays`.
+
+## EV charger tile
+
+`src/tiles/chargers.ts` (built to `www/tiles/chargers.js`) shows live free/total counts for chosen charging sites, read from
+operators' OCPI 2.2.1 open-data feeds (mandated by the Public Charge Point Regulations
+2023). It fetches one Location per site (`{locations_url}/{location_id}`), not whole
+networks. Configure it with balena **device variables**, not GitHub secrets, since some
+feeds need personal keys:
+
+- `KIOSK_EV_SITES`: JSON array, nearest first, of
+  `{"name", "url", "token"?, "evses"?: [uid…], "minKw"?}`. `token` is sent as
+  `Authorization: Token <token>`; `evses` limits a site to specific EVSE uids or ids;
+  `minKw` skips slower EVSEs (e.g. `50` for rapid DC only).
+- `KIOSK_EV_EVERY_S`: OCPI poll interval, default 120.
+
+Source London (TotalEnergies) has no public feed, so a site can instead be
+`{"name", "placeId", "minKw"?}`, read from the Google Places API (New) `evChargeOptions`
+field with `KIOSK_EV_GOOGLE_KEY`. That field is billed at the Place Details Enterprise +
+Atmosphere rate: 1,000 free calls a month, then about $25 per 1,000. The tile spreads
+`KIOSK_EV_GOOGLE_BUDGET` calls a month (default 950) over `KIOSK_EV_GOOGLE_HOURS` (default
+`7-23`), so one site is polled about every 31 minutes and two about every 63. It also
+makes one call per site at each start. Places counts connectors rather than chargers.
+Find place IDs with Google's Place ID finder, and restrict the key to the Places API.
+
+Styles are in `www/tiles/chargers.css`. Run `npm run build`, then open `www/chargers.html` in a desktop browser to see all three tile sizes
+with made-up data. The page loads from `file://`, so a feed must send CORS headers (and
+allow `Authorization` if it needs a token) for WebKit to accept the response.

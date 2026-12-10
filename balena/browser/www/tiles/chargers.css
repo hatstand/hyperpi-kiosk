@@ -1,0 +1,137 @@
+/*
+ * EV charger tile (src/tiles/chargers.ts). Any page that mounts the tile links this.
+ * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ */
+.chargers-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.chargers-tile .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  white-space: nowrap;
+}
+
+.chargers-tile small {
+  font-size: var(--small-size);
+  font-weight: normal;
+}
+
+.chargers-tile .muted,
+.chargers-tile small,
+.chargers-tile .kw {
+  color: var(--muted);
+}
+
+/* Warn colour is for stale data only; after .muted so it wins. */
+.chargers-tile .stale {
+  color: var(--warn);
+}
+
+/* Hero: one row per site with its top kW (or data time), a dot per charger, free/total. */
+.chargers-tile.z-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  width: var(--hero-width);
+  height: var(--hero-height);
+}
+
+.chargers-tile .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 30px;
+}
+
+.chargers-tile .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.chargers-tile .kw {
+  width: 52px;
+  font-size: var(--small-size);
+  text-align: right;
+}
+
+.chargers-tile .dots {
+  display: flex;
+  gap: 4px;
+}
+
+.chargers-tile .dot {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.chargers-tile .dot.free {
+  background: var(--ok);
+}
+
+.chargers-tile .dot.busy {
+  background: var(--secondary);
+}
+
+.chargers-tile .dot.down {
+  border: 2px solid var(--dot-off);
+}
+
+.chargers-tile .count {
+  width: 54px;
+  font-size: 20px;
+  font-weight: bold;
+  text-align: right;
+}
+
+.chargers-tile .foot {
+  min-height: 14px;
+  font-size: var(--small-size);
+  text-align: center;
+}
+
+/* Pair: "Chargers nearby" over "3 of 4 free". */
+.chargers-tile.z-pair {
+  width: var(--pair-width);
+  height: var(--pair-height);
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.chargers-tile .big {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Cap: page-title style over a one-line summary. */
+.chargers-tile.z-cap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+  text-align: center;
+}
+
+.chargers-tile .title {
+  font-size: var(--title-size);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
