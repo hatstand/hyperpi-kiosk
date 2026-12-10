@@ -1,0 +1,18 @@
+services:
+  touch:
+    build: ./touch
+    restart: always
+    # Needs /dev/gpiomem + /dev/gpiochip0 (rppal) and /dev/uinput (evdev).
+    privileged: true
+    labels:
+      io.balena.features.kernel-modules: '1'
+
+  browser:
+    build: ./browser
+    restart: always
+    # Needs /dev/dri (KMS/GLES) and /dev/input (libinput); runs its own udevd,
+    # which needs the host network namespace to receive kernel uevents.
+    privileged: true
+    network_mode: host
+    depends_on:
+      - touch

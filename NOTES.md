@@ -37,7 +37,8 @@ Trixie (arm64, kernel 6.18.65, December 2026).
    ```
    dtoverlay=vc4-kms-dpi-generic,clock-frequency=19200000,hactive=480,hfp=10,hsync=16,hbp=56,vactive=480,vfp=15,vsync=60,vbp=15,hsync-invert,vsync-invert,pixclk-invert,rgb666-padhi,width-mm=53,height-mm=53,backlight-gpio=19
    ```
-   Root cause not found. A mini-HDMI console during boot would be the next step.
+   Root cause: probably the same vc4/panel probe-order hang described under
+   "balenaOS" below. `panel-dpi` is a module too, so vc4 can bind DPI first.
 2. **Kernel patch** so the panel driver releases the SPI pins after init, or a shared
    (`GPIOD_FLAGS_BIT_NONEXCLUSIVE`) I2C bus with locking against `spi-gpio`. This would be
    the proper fix, but it needs changes in two drivers. Not attempted.
@@ -62,3 +63,36 @@ toggling the output off and on (which re-runs `st7701_prepare`). See
 - INT is active-low and pulses on each new sample while touched. It needs a pull-up.
 - Raw coordinates are 0–479 and match the display orientation directly. (The kernel overlay
   declares `touchscreen-size` 240, which appears to be wrong for this unit.)
+
+## balenaOS (9.3.3+rev1, kernel 6.12.113)
+
+- balenaOS ships `vc4-kms-dpi-hyperpixel2r.dtbo`, and the `panel-sitronix-st7701` module
+  supports `pimoroni,hyperpixel2round`. Its default `config.txt` enables
+  `dtparam=i2c_arm=on` (GPIO 2/3 are DPI sync lines) and `dtparam=spi=on` (GPIO 7–11,
+  DPI data lines and the panel SPI), so both must be turned off.
+- **With the stock overlay the Zero 2 W hangs at about 1 s.** It never reaches
+  userspace: `config.json` gets no UUID, the data partition isn't expanded, and no logs
+  are written. How it was narrowed down:
+  - `console=tty1` on HDMI showed output stopping at the vc4 takeover.
+  - `initcall_blacklist=vc4_drm_register` made it boot fine.
+  - Plain `vc4-kms-v3d` without the HyperPixel overlay also boots fine.
+- **Cause:** vc4 is built into balena's kernel, so it binds at about 1 s, long before the
+  `st7701` module can load from the rootfs. The overlay's graph links DPI and the panel in
+  both directions. fw_devlink reports "Fixed dependency cycle(s)" and drops the ordering,
+  so vc4 binds DPI with no panel, and that path locks up the SoC. (On Pi OS vc4 is a
+  module and usually loses the race, which is why it works there.)
+- **Fix:** `balena/overlay/vc4-kms-dpi-hyperpixel2r-ordered`. The panel's endpoint has no
+  `remote-endpoint` back to DPI. The link is one-way, so fw_devlink makes DPI wait for
+  the panel. The log then shows `st7701` probing at 11.98 s and vc4 binding all
+  components, including DPI, at 12.06 s.
+- **Cog's DRM backend** uses the first connected connector, so HDMI is disabled with
+  `video=HDMI-A-1:d`.
+- **balena containers:**
+  - Privileged containers get a snapshot of `/dev`, which misses the uinput device
+    created later. Fix: mount devtmpfs over `/dev`.
+  - libinput needs a udev database. Fix: run udevd in the container with host networking.
+  - `cog` in Debian trixie doesn't pull in `libgles2`; without it the WebKit renderer
+    crashes in a loop.
+- **`balena preload` (CLI 26)** fails because its Docker daemon rejects balenaOS's legacy
+  BuildKit metadata (`docker/buildkit/metadata.db`). Deleting `metadata.db` and
+  `snapshots.db` from the data partition first fixes it.
