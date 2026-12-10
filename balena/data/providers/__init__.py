@@ -33,7 +33,7 @@ from typing import Any, Literal
 
 LOG = logging.getLogger("data")
 
-MODULES: list[str] = ["porsche"]
+MODULES: list[str] = ["porsche", "wirelesstag"]
 
 DATA_ROOT = Path(os.environ.get("DATA_DIR", "/data"))
 
