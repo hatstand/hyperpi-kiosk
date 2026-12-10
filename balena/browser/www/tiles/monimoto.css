@@ -1,0 +1,93 @@
+/*
+ * Monimoto tracker tile (src/tiles/monimoto.ts). Any page that mounts the tile links this.
+ * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ */
+.monimoto-tile {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.monimoto-tile .l1,
+.monimoto-tile .l2,
+.monimoto-tile .l3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monimoto-tile .muted {
+  color: var(--muted);
+}
+
+.monimoto-tile .ok {
+  color: var(--ok);
+}
+
+/* Alarm-like state, low battery, stale data; after .muted so it wins. */
+.monimoto-tile .warn {
+  color: var(--warn);
+}
+
+/* Hero: name and state, batteries, last report. */
+.monimoto-tile.z-hero {
+  align-items: flex-start;
+  padding: 0 8px;
+}
+
+.monimoto-tile.z-hero .l1 {
+  width: 100%;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.monimoto-tile.z-hero .l2 {
+  margin-top: 8px;
+  font-size: 20px;
+  color: var(--secondary);
+}
+
+.monimoto-tile.z-hero .l3 {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 16px;
+}
+
+/* Pair: design-system cell, "Bike tracker" over the state and battery. */
+.monimoto-tile.z-pair {
+  justify-content: flex-start;
+  width: var(--pair-width);
+  height: var(--pair-height);
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.monimoto-tile.z-pair .l1 {
+  font-size: var(--small-size);
+  color: var(--muted);
+}
+
+.monimoto-tile.z-pair .l2 {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.monimoto-tile.z-pair .l2 b {
+  font-weight: bold;
+}
+
+/* Cap: one glance line. */
+.monimoto-tile.z-cap {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+}
