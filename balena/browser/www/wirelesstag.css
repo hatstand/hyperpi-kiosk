@@ -1,0 +1,28 @@
+/* Home temperatures preview page: the tile in each design-system zone. */
+#cap {
+  position: absolute;
+  top: 72px;
+  left: 130px;
+}
+
+#hero {
+  position: absolute;
+  top: 136px;
+  left: 56px;
+}
+
+#pair {
+  position: absolute;
+  top: 302px;
+  left: 103px;
+}
+
+#caption {
+  position: absolute;
+  top: 380px;
+  right: 0;
+  left: 0;
+  font-size: var(--small-size);
+  color: var(--muted);
+  text-align: center;
+}
