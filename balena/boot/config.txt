@@ -7,5 +7,5 @@ avoid_warnings=1
 disable_overscan=1
 disable_splash=1
 enable_uart=0
-dtoverlay=vc4-kms-v3d
+dtoverlay=vc4-kms-v3d,cma-64
 dtoverlay=vc4-kms-dpi-hyperpixel2r-ordered
