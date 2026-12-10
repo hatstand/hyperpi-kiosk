@@ -28,14 +28,20 @@ import asyncio
 import datetime as dt
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from typing import Any, override
 
-from . import Provider, ProviderError
+from . import Fix, Issue, PollRecord, Provider, ProviderError, Severity
 
 DEFAULT_HOST = "https://wirelesstag.net"
 TIMEOUT = 20
+
+# Health thresholds: battery % at or below which a tag needs a new cell, and how
+# long a tag can go without reporting (default interval is 10 minutes).
+LOW_BATTERY_PCT = 15
+SILENT_AFTER_S = 3 * 3600
 
 # lastComm is a Windows FILETIME: 100 ns ticks since 1601-01-01 UTC.
 FILETIME_UNIX_EPOCH = 116_444_736_000_000_000
@@ -87,6 +93,7 @@ class WirelessTag(Provider):
         self.token = token
         self.host = host.rstrip("/")
         self.wanted = wanted
+        self.tags: list[dict[str, Any]] = []  # latest good poll, for health()
 
     def _get_tag_list(self) -> list[object]:
         req = urllib.request.Request(  # noqa: S310 - https host from config
@@ -121,7 +128,46 @@ class WirelessTag(Provider):
     async def poll(self) -> dict[str, Any]:
         raw = await asyncio.to_thread(self._get_tag_list)
         tags = [parse_tag(t) for t in raw if isinstance(t, dict)]
-        return {"tags": select_tags(tags, self.wanted)}
+        self.tags = select_tags(tags, self.wanted)
+        return {"tags": self.tags}
+
+    @override
+    def health(self, record: PollRecord) -> list[Issue]:
+        return tag_issues(self.tags, time.time())
+
+
+def tag_issues(tags: list[dict[str, Any]], now: float) -> list[Issue]:
+    """Problems only the tags know about, from the latest good poll."""
+    issues: list[Issue] = []
+    for t in tags:
+        name = str(t.get("name") or "Tag")
+        battery = _number(t.get("battery"))
+        if battery is not None and battery <= LOW_BATTERY_PCT:
+            issues.append(
+                Issue(
+                    code=f"tag_battery_low:{name}",
+                    severity=Severity.SOON,
+                    title=f"{name}: Wireless Tag battery low",
+                    detail=f"{round(battery)}% left",
+                    fix=Fix(kind="text", text=f"Replace the battery in the {name} tag."),
+                )
+            )
+        updated = t.get("updated_at")
+        last = dt.datetime.fromisoformat(updated).timestamp() if isinstance(updated, str) else None
+        silent = last is not None and now - last > SILENT_AFTER_S
+        if t.get("out_of_range") or silent:
+            issues.append(
+                Issue(
+                    code=f"tag_offline:{name}",
+                    severity=Severity.SOON,
+                    title=f"{name}: Wireless Tag not reporting",
+                    detail="Out of range of the Tag Manager"
+                    if t.get("out_of_range")
+                    else "No reading for over 3 hours",
+                    fix=Fix(kind="text", text="Check the tag's battery and that it's in range of the Tag Manager."),
+                )
+            )
+    return issues
 
 
 def create() -> WirelessTag | None:
