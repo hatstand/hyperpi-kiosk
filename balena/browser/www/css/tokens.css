@@ -18,6 +18,7 @@
   --bus-red: #e1251b; /* route badges only */
   --on-bus-red: #fff;
   --dot-off: #3a434d;
+  --rain: #3a9bdc; /* rain-chance bars */
 
   /* TfL line colours, shown only as the 4x14 line bar (tube tile) */
   --line-bakerloo: #b36305;

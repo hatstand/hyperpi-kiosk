@@ -20,6 +20,8 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
 | `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
+| `browser/src/tiles/weather.ts` | Weather tile (Open-Meteo, no key): `cap` strip on the bus page, `hero` on `weather.html` |
+| `browser/www/weather.html` | Weather page: the tile's tall `hero` (now, 5 hourly cells, rain note) (`src/weather.ts`) |
 | `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `browser/src/tiles/chargers.ts` | EV charger tile: free/total chargers at chosen sites, from OEVM's published open data. Mounts into `hero`, `pair` or `cap` zones |
@@ -138,6 +140,7 @@ fleet or device variables in balena, not GitHub secrets, since they're read at r
 |---|---|---|
 | `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
 | `KIOSK_TUBE_STOP` | tube tile | Optional StopPoint id for next departures, e.g. `940GZZLUHAI` (Highbury & Islington Underground) |
+| `KIOSK_WEATHER_PLACE` | weather tile | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once (Open-Meteo geocoding) and cached; an unknown or ambiguous name shows as a warning. Default London |
 | `KIOSK_TFL_APP_KEY` | tube tile | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
 
 Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizabeth`,

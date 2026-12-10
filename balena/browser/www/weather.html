@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=480, height=480, user-scalable=no">
+<title>Weather</title>
+<!-- Standalone Weather page (KIOSK_URL=file:///srv/weather.html), laid out
+     like the design system's Weather page, until the swipeable pager lands. -->
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/screen.css">
+<link rel="stylesheet" href="tiles/weather.css">
+<link rel="stylesheet" href="weather.css">
+<!-- Written from KIOSK_* env vars by entrypoint.sh; absent when opened from a checkout. -->
+<script src="config.js"></script>
+<script src="health.js"></script>
+<script src="tiles/weather.js"></script>
+</head>
+<body>
+<div id="cap"><div class="title">WEATHER</div><div class="sub" id="place"></div></div>
+<div id="hero"></div>
+<script src="weather.js"></script>
+</body>
+</html>

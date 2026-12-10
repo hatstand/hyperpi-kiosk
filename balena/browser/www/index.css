@@ -6,6 +6,12 @@
   letter-spacing: 1px;
 }
 
+/* Weather glance (weather tile, cap zone) above the clock. */
+#weather {
+  height: 40px;
+  margin-top: -10px;
+}
+
 #date {
   margin: 6px 0 22px;
   font-size: 17px;
