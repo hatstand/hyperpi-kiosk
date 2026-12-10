@@ -11,3 +11,23 @@ interface TflArrival {
   lineName: string;
   expectedArrival: string;   // ISO 8601
 }
+
+// Used by the tube tile (src/tiles/tube.ts). Merges with TflArrival above.
+interface TflArrival {
+  lineId: string;
+  platformName?: string;     // e.g. "Southbound - Platform 3"
+  destinationName?: string;
+  towards?: string;
+  timeToStation: number;     // seconds
+}
+
+interface TflLineStatus {
+  statusSeverity: number;    // 10 = Good Service; see the tube tile for the rest
+  statusSeverityDescription: string;
+}
+
+interface TflLine {
+  id: string;
+  name: string;
+  lineStatuses?: TflLineStatus[];
+}
