@@ -27,8 +27,8 @@ the fleet (default fleet `gh_hatstand/hyperpi`; change it with `--fleet` or
 `KIOSK_BALENA_FLEET`). Skip the question with `--device <name or uuid>` or
 `--all-devices`. `--dry-run` logs in but changes nothing.
 
-Variables are scoped to the service that reads them (`data`, for all the
-current ones). balena restarts that service when a value
+Variables are scoped to the service that reads them (`browser`, for all the
+current ones; it runs the data sidecar). balena restarts that service when a value
 changes. Each token login also sets `<SERVICE>_TOKEN_ISSUED_AT` (ISO 8601, UTC)
 so the kiosk can show how long ago you logged in.
 

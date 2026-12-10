@@ -34,9 +34,9 @@ def test_login_sets_device_service_var_without_echo(fake: FakeBalena) -> None:
     result = runner.invoke(cli.app, ["login", "porsche", "--device", "kiosk"], input="me@example.com\npw\n")
     assert result.exit_code == 0, result.output
     assert SECRET not in result.output
-    assert "set PORSCHE_TOKEN on service data: (hidden)" in result.output
+    assert "set PORSCHE_TOKEN on service browser: (hidden)" in result.output
     rows = fake.vars["device_service_environment_variable"]
-    assert {"id": 100, "service_install": 40, "name": "PORSCHE_TOKEN", "value": TOKEN} in rows
+    assert {"id": 100, "service_install": 41, "name": "PORSCHE_TOKEN", "value": TOKEN} in rows
 
 
 @pytest.mark.usefixtures("one_car")
@@ -45,7 +45,7 @@ def test_interactive_target_choice_defaults_to_fleet(fake: FakeBalena) -> None:
     assert result.exit_code == 0, result.output
     assert "0. every device in the fleet" in result.output
     assert "1. kiosk (abcdef1)" in result.output
-    assert {r["service"] for r in fake.vars["service_environment_variable"]} == {30}
+    assert {r["service"] for r in fake.vars["service_environment_variable"]} == {31}
 
 
 @pytest.mark.usefixtures("one_car")
@@ -83,7 +83,7 @@ def test_porsche_sets_token_and_issued_at(fake: FakeBalena, monkeypatch: pytest.
 
 
 def test_monimoto_reuses_app_credentials(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake.add("service_environment_variable", 30, "MONIMOTO_APP_BASIC_AUTH", "u:p")
+    fake.add("service_environment_variable", 31, "MONIMOTO_APP_BASIC_AUTH", "u:p")
     seen: list[str] = []
 
     class FakeAuth:
@@ -113,14 +113,14 @@ def test_monimoto_reuses_app_credentials(fake: FakeBalena, monkeypatch: pytest.M
 
 def test_status_shows_where_not_what(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli.out, "width", 200)
-    fake.add("service_environment_variable", 30, "PORSCHE_TOKEN", "s3cret-value")
-    fake.add("device_service_environment_variable", 41, "WIRELESSTAG_TOKEN", "s3cret-key")
+    fake.add("service_environment_variable", 31, "PORSCHE_TOKEN", "s3cret-value")
+    fake.add("device_service_environment_variable", 40, "WIRELESSTAG_TOKEN", "s3cret-key")
     result = runner.invoke(cli.app, ["status", "--device", "kiosk"])
     assert result.exit_code == 0, result.output
     assert "s3cret" not in result.output
     lines = {line.split("│")[1].strip(): line for line in result.output.splitlines() if line.count("│") > 2}
-    assert "fleet service:data" in lines["PORSCHE_TOKEN"]
+    assert "fleet service:browser" in lines["PORSCHE_TOKEN"]
     assert "not set" in lines["MONIMOTO_REFRESH_TOKEN"]
     assert "kiosk-creds login monimoto" in lines["MONIMOTO_REFRESH_TOKEN"]
     assert "not set" in lines["WIRELESSTAG_TOKEN"]
-    assert "device service:browser, which doesn't read it" in lines["WIRELESSTAG_TOKEN"]
+    assert "device service:data, which doesn't read it" in lines["WIRELESSTAG_TOKEN"]

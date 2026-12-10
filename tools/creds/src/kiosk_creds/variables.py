@@ -14,16 +14,19 @@ class Var:
     about: str
 
 
+# The data sidecar runs in the kiosk's one balena service (see balena/docker-compose.yml).
+KIOSK = "browser"
+
 VARS: tuple[Var, ...] = (
-    Var("PORSCHE_TOKEN", "data", "porsche", secret=True, about="Porsche ID OAuth token (JSON)"),
-    Var("PORSCHE_VIN", "data", "porsche", secret=False, about="which car, if the Porsche ID has several EVs"),
-    Var("MONIMOTO_APP_BASIC_AUTH", "data", "monimoto", secret=True, about="the Monimoto app's own API credentials"),
-    Var("MONIMOTO_REFRESH_TOKEN", "data", "monimoto", secret=True, about="Monimoto login (refresh token)"),
-    Var("WIRELESSTAG_TOKEN", "data", "wirelesstag", secret=True, about="Wireless Tag OAuth access token"),
+    Var("PORSCHE_TOKEN", KIOSK, "porsche", secret=True, about="Porsche ID OAuth token (JSON)"),
+    Var("PORSCHE_VIN", KIOSK, "porsche", secret=False, about="which car, if the Porsche ID has several EVs"),
+    Var("MONIMOTO_APP_BASIC_AUTH", KIOSK, "monimoto", secret=True, about="the Monimoto app's own API credentials"),
+    Var("MONIMOTO_REFRESH_TOKEN", KIOSK, "monimoto", secret=True, about="Monimoto login (refresh token)"),
+    Var("WIRELESSTAG_TOKEN", KIOSK, "wirelesstag", secret=True, about="Wireless Tag OAuth access token"),
     # When each login last ran (ISO 8601 UTC), for the kiosk's warnings page to show as detail.
-    Var("PORSCHE_TOKEN_ISSUED_AT", "data", "porsche", secret=False, about="when `login porsche` last ran"),
-    Var("MONIMOTO_TOKEN_ISSUED_AT", "data", "monimoto", secret=False, about="when `login monimoto` last ran"),
-    Var("WIRELESSTAG_TOKEN_ISSUED_AT", "data", "wirelesstag", secret=False, about="when `login wirelesstag` last ran"),
+    Var("PORSCHE_TOKEN_ISSUED_AT", KIOSK, "porsche", secret=False, about="when `login porsche` last ran"),
+    Var("MONIMOTO_TOKEN_ISSUED_AT", KIOSK, "monimoto", secret=False, about="when `login monimoto` last ran"),
+    Var("WIRELESSTAG_TOKEN_ISSUED_AT", KIOSK, "wirelesstag", secret=False, about="when `login wirelesstag` last ran"),
 )
 
 BY_NAME = {v.name: v for v in VARS}

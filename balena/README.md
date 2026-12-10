@@ -14,9 +14,9 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 
 | Path | What |
 |---|---|
-| `docker-compose.yml` | `touch` and `browser` services (both privileged) |
-| `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
-| `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
+| `docker-compose.yml` | One privileged `browser` service, built from `browser/Dockerfile` with `balena/` as the context. It is one container on purpose: each extra container costs a containerd shim (~16 MB) on the 512 MB Pi |
+| `touch/` | Where `build.sh` (or CI) stages the static touch binary for the image |
+| `browser/` | Debian trixie `cog` + Mesa + `python3` + `kmod`; the entrypoint mounts devtmpfs, loads `uinput`, starts the touch daemon and the data sidecar (restarting either if it dies), runs udevd, waits for the touch device, then runs cog |
 | `browser/www/index.html` | Default page: the swipeable dashboard (`browser/src/index.ts`). Pages Home, Travel, Garage, Weather and House, plus Warnings while any source has an issue. Each page mounts tiles from `browser/src/tiles/`. The 153 bus tile (`tiles/bus.ts`) falls back to the next stop while Ellington St is closed; its stops are set in `DIRECTIONS` |
 | `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
@@ -157,13 +157,13 @@ Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizab
 
 ## Local data sidecar
 
-The `data` service runs each provider listed in `data/providers/__init__.py` on its own
+The data sidecar (started by `browser/entrypoint.sh`) runs each provider listed in `data/providers/__init__.py` on its own
 interval and serves its latest state as JSON on `http://127.0.0.1:8081/<provider>`
 (`/` lists the running providers). Every state has `status` (`starting`, `ok`, or a
 provider-specific problem such as `login_needed`) and `checked_at`; after a failed poll
 the last good reading stays, with an `error` field added.
 
-Providers read their settings and secrets from balena **device variables**, never from
+Providers read their settings and secrets from balena variables on the `browser` service, never from
 the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in them).
 A provider with missing settings is skipped. State that must survive restarts, such as
 rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
@@ -313,7 +313,7 @@ for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also dro
 - **HDMI:** Cog's DRM backend takes the first connected connector, so `cmdline.txt` disables
   HDMI with `video=HDMI-A-1:d`.
 - **`/dev` in containers:** privileged balena containers get a snapshot of `/dev`. The
-  browser mounts devtmpfs so it sees the uinput touchscreen created later by `touch`. It
+  browser mounts devtmpfs so it sees the uinput touchscreen the touch daemon creates after the container starts. It
   also runs its own udevd (with host networking) so libinput can classify the device.
 - **Libraries:** `cog` doesn't pull in `libgles2`; without it, the WebKit renderer crashes
   in a loop.

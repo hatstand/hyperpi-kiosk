@@ -11,7 +11,7 @@
 // mount returns { setVisible(bool), refresh(), unmount() }. Styles are in
 // www/tiles/wirelesstag.css, which pages that mount the tile link.
 //
-// Which tags and their order is set on the data service with WIRELESSTAG_TAGS.
+// Which tags and their order is set on the browser service with WIRELESSTAG_TAGS.
 (() => {
   const URL = "http://127.0.0.1:8081/wirelesstag";
   const REFRESH_MS = 60_000;

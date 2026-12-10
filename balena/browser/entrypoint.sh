@@ -3,11 +3,30 @@ set -e
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 
 # A privileged balena container gets a snapshot of /dev at start, so input
-# devices created later (the touch service's uinput device) never appear.
+# devices created later (the touch daemon's uinput device) never appear.
 # Mounting devtmpfs gives us the host's live device nodes instead.
 mount -t devtmpfs none /dev 2>/dev/null || echo "kiosk: devtmpfs mount failed; using container /dev"
 
-# Wait (bounded) for the touch service's virtual touchscreen.
+# The touch daemon and the data sidecar share this container with the browser, to
+# save a container's overhead each on the 512 MB Pi. cog runs in the foreground; if
+# it exits the container restarts. The other two are restarted here if they die.
+keep_running() {
+    name=$1; shift
+    while :; do
+        "$@" || true
+        echo "kiosk: $name exited; restarting in 2 s"
+        sleep 2
+    done
+}
+
+# uinput is a module on balenaOS; /lib/modules comes from the kernel-modules label.
+modprobe uinput || echo "kiosk: modprobe uinput failed (may be built in or already loaded)"
+keep_running touch /usr/local/bin/hyperpixel2r-touch &
+
+# Serves provider JSON on 127.0.0.1:8081 for the page (see data/server.py).
+keep_running data /app/.venv/bin/python /app/server.py &
+
+# Wait (bounded) for the touch daemon's virtual touchscreen.
 TOUCH_NAME="HyperPixel 2.1 Round Touch"
 for i in $(seq 1 60); do
     grep -qs "$TOUCH_NAME" /sys/class/input/*/name && break
@@ -34,4 +53,7 @@ udevadm settle --timeout=10
 } > /srv/config.js
 
 echo "kiosk: opening $KIOSK_URL"
-exec cog --platform=drm ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"
+# The browser doesn't need the data sidecar's credentials in its environment.
+secrets=$(env | sed -n 's/^\(\(PORSCHE\|MONIMOTO\|WIRELESSTAG\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
+# shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
+exec env $secrets cog --platform=drm ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"

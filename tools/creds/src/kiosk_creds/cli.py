@@ -19,7 +19,7 @@ from rich.text import Text
 
 from kiosk_creds import monimoto, porsche, wirelesstag
 from kiosk_creds.balena import Balena, BalenaError, Device, Fleet, Target, VarLocation, find_token
-from kiosk_creds.variables import BY_NAME, VARS
+from kiosk_creds.variables import BY_NAME, KIOSK, VARS
 
 DEFAULT_FLEET = "gh_hatstand/hyperpi"
 
@@ -187,7 +187,7 @@ def login_monimoto(
     ctx = _context(fleet, device, all_devices=all_devices, dry_run=dry_run)
     values: dict[str, str] = {}
     try:
-        basic = ctx.balena.get_value(ctx.target, "data", "MONIMOTO_APP_BASIC_AUTH")
+        basic = ctx.balena.get_value(ctx.target, KIOSK, "MONIMOTO_APP_BASIC_AUTH")
     except BalenaError as e:
         _fail(str(e))
     if basic is not None and basic:
