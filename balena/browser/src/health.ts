@@ -101,7 +101,7 @@
     if (sidecarFailures < FAILURES_BEFORE_WARNING) return null;
     const issues = withSince("data", [{
       code: "poll_failing", severity: "needs_you", title: "Data service not responding",
-      fix: { kind: "text", text: "Check the data service in the balena dashboard" },
+      fix: { kind: "text", text: "Check the browser service logs in the balena dashboard (the data sidecar runs there)" },
     }], now);
     return {
       source: "data", label: "Data service", state: "needs_you",

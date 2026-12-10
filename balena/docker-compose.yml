@@ -1,30 +1,24 @@
 version: '2.4'
 
+# One container on purpose. On the 512 MB Pi Zero 2 W every extra container costs a
+# containerd shim (~16 MB) on top of its own processes, and the device was living in
+# swap. browser/entrypoint.sh starts the touch daemon and the data sidecar, then cog.
 services:
-  touch:
-    build: ./touch
-    restart: always
-    # Needs /dev/gpiomem + /dev/gpiochip0 (rppal) and /dev/uinput (evdev).
-    privileged: true
-    labels:
-      io.balena.features.kernel-modules: '1'
-
   browser:
-    build: ./browser
+    build:
+      context: .
+      dockerfile: browser/Dockerfile
     restart: always
-    # Needs /dev/dri (KMS/GLES) and /dev/input (libinput); runs its own udevd,
-    # which needs the host network namespace to receive kernel uevents.
+    # Needs /dev/dri (KMS/GLES), /dev/input (libinput), /dev/gpiomem + /dev/gpiochip0
+    # (touch, rppal) and /dev/uinput (touch, evdev). Runs its own udevd, which needs
+    # the host network namespace to receive kernel uevents.
     privileged: true
     network_mode: host
-    depends_on:
-      - touch
-
-  data:
-    build: ./data
-    restart: always
-    # Serves provider JSON on 127.0.0.1:8081 for the page (see data/server.py).
-    network_mode: host
+    labels:
+      # /lib/modules, so the entrypoint can load uinput.
+      io.balena.features.kernel-modules: '1'
     volumes:
+      # The data sidecar's state (see data/server.py).
       - data:/data
 
 volumes:
