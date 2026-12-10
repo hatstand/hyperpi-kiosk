@@ -63,6 +63,21 @@ the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in
 A provider with missing settings is skipped. State that must survive restarts, such as
 rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
 
+### Wireless Tag temperatures (`wirelesstag`)
+
+Reads every tag's temperature, humidity and battery from the wirelesstag.net cloud API
+every 5 minutes. To set it up:
+
+1. Sign in at <https://www.wirelesstag.net/eth/oauth2_apps.html> and register an OAuth2 app.
+   If it asks for a redirect URI, use `http://localhost:8765/`.
+2. On a laptop, run `python3 balena/data/tools/wirelesstag_login.py`, enter the client ID
+   and secret, and sign in to Wireless Tag in the browser window it opens.
+3. Add the printed `WIRELESSTAG_TOKEN` as a device variable for the `data` service.
+4. Optional: `WIRELESSTAG_TAGS=Living room,Bedroom,Loft` picks tags and their order.
+
+Only the selected Tag Manager's tags are returned. If the token stops working, the state
+becomes `login_needed`; run the login script again.
+
 ## Build a flashable image
 
 ```sh
