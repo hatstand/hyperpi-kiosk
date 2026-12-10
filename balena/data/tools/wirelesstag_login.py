@@ -24,6 +24,7 @@ import sys
 import urllib.parse
 import urllib.request
 import webbrowser
+from typing import Any, override
 
 HOST = "https://www.mytaglist.com"
 PORT = 8765
@@ -34,7 +35,7 @@ def wait_for_code(state: str) -> str:
     result: dict[str, str] = {}
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             if q.get("state", [""])[0] != state or "code" not in q:
                 self.send_response(400)
@@ -47,7 +48,8 @@ def wait_for_code(state: str) -> str:
             self.end_headers()
             self.wfile.write(b"Done. You can close this tab and go back to the terminal.")
 
-        def log_message(self, *_args: object) -> None:
+        @override
+        def log_message(self, format: str, *args: Any) -> None:
             pass
 
     with http.server.HTTPServer(("127.0.0.1", PORT), Handler) as server:
@@ -67,11 +69,9 @@ def main() -> int:
     webbrowser.open(url)
     code = wait_for_code(state)
 
-    body = urllib.parse.urlencode(
-        {"client_id": client_id, "client_secret": client_secret, "code": code}
-    ).encode()
-    req = urllib.request.Request(f"{HOST}/oauth2/access_token.aspx", data=body, method="POST")
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    body = urllib.parse.urlencode({"client_id": client_id, "client_secret": client_secret, "code": code}).encode()
+    req = urllib.request.Request(f"{HOST}/oauth2/access_token.aspx", data=body, method="POST")  # noqa: S310 - fixed https URL
+    with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - fixed https URL
         text = resp.read().decode()
     try:
         token = json.loads(text)["access_token"]
@@ -86,7 +86,7 @@ def main() -> int:
         method="POST",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
     )
-    with urllib.request.urlopen(check, timeout=30) as resp:
+    with urllib.request.urlopen(check, timeout=30) as resp:  # noqa: S310 - fixed https URL
         tags = json.load(resp).get("d", [])
     print("Token works. Tags on your selected Tag Manager:")
     for t in tags:
