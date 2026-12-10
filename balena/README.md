@@ -140,8 +140,7 @@ fleet or device variables in balena, not GitHub secrets, since they're read at r
 |---|---|---|
 | `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
 | `KIOSK_TUBE_STOP` | tube tile | Optional StopPoint id for next departures, e.g. `940GZZLUHAI` (Highbury & Islington Underground) |
-| `KIOSK_WEATHER_LAT`, `KIOSK_WEATHER_LON` | weather tile | Location in decimal degrees. Default central London |
-| `KIOSK_WEATHER_PLACE` | weather tile | Label on the weather tile. Default `London`, or empty when lat/lon are set |
+| `KIOSK_WEATHER_PLACE` | weather tile | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once (Open-Meteo geocoding) and cached; an unknown or ambiguous name shows as a warning. Default London |
 | `KIOSK_TFL_APP_KEY` | tube tile | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
 
 Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizabeth`,

@@ -13,14 +13,14 @@
 // mount returns { setVisible(bool), refresh(), unmount() }.
 // Styles: www/tiles/weather.css (scoped under .weather-tile and .z-<zone>).
 //
-// Location: KIOSK_WEATHER_LAT / KIOSK_WEATHER_LON / KIOSK_WEATHER_PLACE
-// (balena env vars, passed through config.js). Defaults to central London.
+// Location: KIOSK_WEATHER_PLACE (balena env var, passed through config.js), a
+// place name such as "Islington" or "Islington, GB". It's looked up once with
+// Open-Meteo's geocoding API and cached in localStorage; unset means London.
 interface WeatherSettings {
-  lat: number;
-  lon: number;
+  /** Label for the place: the first part of KIOSK_WEATHER_PLACE, or "London". */
   place: string;
-  /** Why KIOSK_WEATHER_LAT/LON were ignored, or null if they're fine or unset. */
-  problem: string | null;
+  /** KIOSK_WEATHER_PLACE, trimmed, or null when unset. */
+  query: string | null;
 }
 
 interface KioskTileRegistry {
@@ -32,9 +32,12 @@ interface KioskTileRegistry {
   /** [full label, one word, icon] */
   type Description = readonly [string, string, IconName];
   interface Hour { t: Date; temp: number | null; pop: number }
+  interface Located { lat: number; lon: number; issue: KioskIssueInput | null }
   type ZoneRenderer = (c: WeatherSettings, data: OpenMeteoForecast | null, stale: Date | null) => string;
 
   const API = "https://api.open-meteo.com/v1/forecast";
+  const GEO_API = "https://geocoding-api.open-meteo.com/v1/search";
+  const GEO_CACHE_PREFIX = "kiosk.weather.geo:";
   const REFRESH_MS = 10 * 60_000;
   const STALE_AFTER_MS = 45 * 60_000;
   const HOURS = 5;            // hourly cells on the hero (weather.css lays out 5)
@@ -42,23 +45,77 @@ interface KioskTileRegistry {
   const RAINY_POP = 50;       // % chance that counts as "rain" for the note
   const NOTE_LOOKAHEAD = 12;  // hours the rain note looks ahead
 
-  const DEFAULTS = { lat: 51.5074, lon: -0.1278, place: "London" } as const;
+  const LONDON = { lat: 51.5074, lon: -0.1278 } as const;
 
   function settings(cfg: KioskConfig = window.KIOSK_CONFIG ?? {}): WeatherSettings {
-    const rawLat = cfg["KIOSK_WEATHER_LAT"], rawLon = cfg["KIOSK_WEATHER_LON"];
-    const lat = parseFloat(rawLat ?? ""), lon = parseFloat(rawLon ?? "");
-    const ok = Number.isFinite(lat) && Number.isFinite(lon)
-      && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-    const problem = !ok && (rawLat || rawLon)
-      ? `KIOSK_WEATHER_LAT/LON (${rawLat ?? "unset"}, ${rawLon ?? "unset"}) aren't a valid latitude and longitude`
-      : null;
-    if (problem) console.warn(`weather: ${problem}; using London`);
-    return {
-      problem,
-      lat: ok ? lat : DEFAULTS.lat,
-      lon: ok ? lon : DEFAULTS.lon,
-      place: cfg["KIOSK_WEATHER_PLACE"] || (ok ? "" : DEFAULTS.place),
+    const query = cfg["KIOSK_WEATHER_PLACE"]?.trim() || null;
+    return { query, place: query ? (query.split(",")[0] ?? query).trim() : "London" };
+  }
+
+  // --- Geocoding: place name -> coordinates, once per name -------------------
+  const located = new Map<string, Promise<Located>>();
+
+  const describePlace = (g: OpenMeteoPlace): string =>
+    [g.name, g.admin1, g.country_code].filter(Boolean).join(", ");
+
+  /** "Islington, GB" -> results named Islington whose country or region matches every qualifier. */
+  function matching(results: readonly OpenMeteoPlace[], qualifiers: readonly string[]): OpenMeteoPlace[] {
+    return results.filter(g => qualifiers.every(q => {
+      const fields = [g.country_code, g.country, g.admin1, g.admin2, g.admin3, g.admin4];
+      return fields.some(f => f?.toLowerCase() === q);
+    }));
+  }
+
+  async function geocode(query: string): Promise<Located> {
+    const cached = localStorage.getItem(GEO_CACHE_PREFIX + query);
+    if (cached) {
+      try {
+        const { lat, lon } = JSON.parse(cached) as { lat: number; lon: number };
+        if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon, issue: null };
+      } catch { /* fall through and look it up again */ }
+    }
+    const [name = "", ...rest] = query.split(",").map(p => p.trim());
+    const qualifiers = rest.filter(Boolean).map(q => q.toLowerCase());
+    const q = new URLSearchParams({ name, count: "100", language: "en", format: "json" });
+    const r = await fetch(`${GEO_API}?${q}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(`geocoding ${r.status}`);
+    const found = matching((await r.json() as OpenMeteoGeocoding).results ?? [], qualifiers);
+    const fix: KioskFix = {
+      kind: "text",
+      text: "Set KIOSK_WEATHER_PLACE in balena to a town or district, adding the country or region "
+        + "if the name is common, e.g. \"Islington, GB\" or \"Richmond, England\".",
     };
+    const [best, ...others] = found;
+    if (!best) {
+      return { ...LONDON, issue: {
+        code: "unknown_place", severity: "needs_you", title: "Weather place not found",
+        detail: `No place matches KIOSK_WEATHER_PLACE "${query}", so the tile shows London.`, fix,
+      } };
+    }
+    // Ambiguous when another match is a real alternative (at least a tenth the size),
+    // not a hamlet that shares a city's name.
+    if (others.some(g => (g.population ?? 0) * 10 >= (best.population ?? 0))) {
+      const options = found.slice(0, 3).map(describePlace).join("; ");
+      return { lat: best.latitude, lon: best.longitude, issue: {
+        code: "ambiguous_place", severity: "needs_you", title: "Weather place is ambiguous",
+        detail: `KIOSK_WEATHER_PLACE "${query}" matches several places (${options}). Showing ${describePlace(best)}.`, fix,
+      } };
+    }
+    localStorage.setItem(GEO_CACHE_PREFIX + query, JSON.stringify({ lat: best.latitude, lon: best.longitude }));
+    return { lat: best.latitude, lon: best.longitude, issue: null };
+  }
+
+  /** Coordinates for the configured place, looked up at most once per page (retried after a failure). */
+  function locate(c: WeatherSettings): Promise<Located> {
+    if (!c.query) return Promise.resolve({ ...LONDON, issue: null });
+    let p = located.get(c.query);
+    if (!p) {
+      p = geocode(c.query);
+      located.set(c.query, p);
+      const key = c.query;
+      p.then(l => health()?.issues(l.issue ? [l.issue] : []), () => located.delete(key));
+    }
+    return p;
   }
 
   // WMO weather interpretation codes -> [label, one word, icon].
@@ -115,9 +172,9 @@ interface KioskTileRegistry {
   const hh = (d: Date): string => `${String(d.getHours()).padStart(2, "0")}:00`;
   const hhmm = (d: Date): string => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-  async function fetchWeather(c: WeatherSettings): Promise<OpenMeteoForecast> {
+  async function fetchWeather(where: Located): Promise<OpenMeteoForecast> {
     const q = new URLSearchParams({
-      latitude: String(c.lat), longitude: String(c.lon), timezone: "auto", forecast_days: "2", timeformat: "unixtime",
+      latitude: String(where.lat), longitude: String(where.lon), timezone: "auto", forecast_days: "2", timeformat: "unixtime",
       current: "temperature_2m,weather_code,is_day",
       hourly: "temperature_2m,precipitation_probability",
       daily: "temperature_2m_max,temperature_2m_min",
@@ -205,15 +262,8 @@ interface KioskTileRegistry {
 
   // One reporter for the weather source, shared by every mounted zone.
   let reporter: KioskHealthReporter | undefined;
-  function health(c: WeatherSettings): KioskHealthReporter | undefined {
-    if (!reporter) {
-      reporter = window.KioskHealth?.source({ source: "weather", label: "Weather", staleAfterMs: 3 * REFRESH_MS });
-      reporter?.issues(c.problem ? [{
-        code: "bad_location", severity: "needs_you", title: "Weather location is invalid",
-        detail: `${c.problem}, so the tile shows central London.`,
-        fix: { kind: "text", text: "Set KIOSK_WEATHER_LAT and KIOSK_WEATHER_LON in balena to decimal degrees, e.g. 51.54 and -0.10." },
-      }] : []);
-    }
+  function health(): KioskHealthReporter | undefined {
+    reporter ??= window.KioskHealth?.source({ source: "weather", label: "Weather", staleAfterMs: 3 * REFRESH_MS });
     return reporter;
   }
 
@@ -237,12 +287,12 @@ interface KioskTileRegistry {
     }
     async function refresh(): Promise<void> {
       try {
-        data = await fetchWeather(c);
+        data = await fetchWeather(await locate(c));
         lastOk = Date.now();
-        health(c)?.ok();
+        health()?.ok();
       } catch (e) {
         console.warn("weather fetch failed", e);   // keep showing the last good data
-        health(c)?.failed(e instanceof Error && /^open-meteo \d+$/.test(e.message) ? e.message : "Open-Meteo unreachable");
+        health()?.failed(e instanceof Error && /^(open-meteo|geocoding) \d+$/.test(e.message) ? e.message : "Open-Meteo unreachable");
       }
       draw();
     }
