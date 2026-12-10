@@ -4,10 +4,13 @@
 // Follows the shared tile contract: a classic script that registers
 //   KioskTiles.weather = { mount(el, ctx) }
 // with ctx = { config: window.KIOSK_CONFIG, zone: "hero" | "pair" | "cap" }.
-//   hero 368x160  now + next few hours
-//   pair 134x64   icon + temperature
-//   cap  220x60   icon, temperature, short condition
+//   hero  tall hero (hero + pair rows, 368px wide): 60px icon, 80px temperature,
+//         "Condition · H x° L y°", 5 hourly cells, then a one-line rain/stale note
+//   cap   compact glance for the Home cap, beside the page's clock:
+//         22px stroke icon, 18px bold temperature, one-word condition
+//   pair  134x64 cell: label + temperature and condition
 // mount returns { setVisible(bool), refresh(), unmount() }.
+// Visual rules: the project design system (dashboard-tiles in project notes).
 //
 // Location: KIOSK_WEATHER_LAT / KIOSK_WEATHER_LON / KIOSK_WEATHER_PLACE
 // (balena env vars, passed through config.js). Defaults to central London.
@@ -17,8 +20,9 @@
   const API = "https://api.open-meteo.com/v1/forecast";
   const REFRESH_MS = 10 * 60_000;
   const STALE_AFTER_MS = 45 * 60_000;
-  const HOURS = 4;          // hourly strip length on the hero
-  const HOUR_STEP = 2;      // every Nth hour
+  const HOURS = 5;            // hourly cells on the hero
+  const RAINY_POP = 50;       // % chance that counts as "rain" for the note
+  const NOTE_LOOKAHEAD = 12;  // hours the rain note looks ahead
 
   const DEFAULTS = { lat: 51.5074, lon: -0.1278, place: "London" };
 
@@ -37,82 +41,85 @@
     };
   }
 
-  // WMO weather interpretation codes -> [label, icon].
+  // WMO weather interpretation codes -> [label, one word, icon].
   function describe(code, isDay) {
     const sun = isDay ? "sun" : "moon";
     const part = isDay ? "partsun" : "partmoon";
-    if (code === 0) return ["Clear", sun];
-    if (code === 1) return ["Mainly clear", sun];
-    if (code === 2) return ["Partly cloudy", part];
-    if (code === 3) return ["Overcast", "cloud"];
-    if (code === 45 || code === 48) return ["Fog", "fog"];
-    if (code >= 51 && code <= 55) return ["Drizzle", "rain"];
-    if (code === 56 || code === 57) return ["Freezing drizzle", "sleet"];
-    if (code === 61) return ["Light rain", "rain"];
-    if (code === 63) return ["Rain", "rain"];
-    if (code === 65) return ["Heavy rain", "rain"];
-    if (code === 66 || code === 67) return ["Freezing rain", "sleet"];
-    if (code >= 71 && code <= 77) return [code === 71 ? "Light snow" : code === 75 ? "Heavy snow" : "Snow", "snow"];
-    if (code >= 80 && code <= 82) return [code === 82 ? "Heavy showers" : "Showers", "rain"];
-    if (code === 85 || code === 86) return ["Snow showers", "snow"];
-    if (code >= 95) return [code === 95 ? "Thunderstorm" : "Thunderstorm, hail", "storm"];
-    return ["—", "cloud"];
+    if (code === 0) return ["Clear", "Clear", sun];
+    if (code === 1) return ["Mainly clear", "Clear", sun];
+    if (code === 2) return ["Partly cloudy", "Cloudy", part];
+    if (code === 3) return ["Overcast", "Cloudy", "cloud"];
+    if (code === 45 || code === 48) return ["Fog", "Fog", "fog"];
+    if (code >= 51 && code <= 55) return ["Drizzle", "Drizzle", "rain"];
+    if (code === 56 || code === 57) return ["Freezing drizzle", "Sleet", "sleet"];
+    if (code === 61) return ["Light rain", "Rain", "rain"];
+    if (code === 63) return ["Rain", "Rain", "rain"];
+    if (code === 65) return ["Heavy rain", "Rain", "rain"];
+    if (code === 66 || code === 67) return ["Freezing rain", "Sleet", "sleet"];
+    if (code === 71) return ["Light snow", "Snow", "snow"];
+    if (code === 75) return ["Heavy snow", "Snow", "snow"];
+    if (code >= 71 && code <= 77) return ["Snow", "Snow", "snow"];
+    if (code === 80) return ["Light showers", "Showers", "rain"];
+    if (code >= 81 && code <= 82) return [code === 82 ? "Heavy showers" : "Showers", "Showers", "rain"];
+    if (code === 85 || code === 86) return ["Snow showers", "Snow", "snow"];
+    if (code >= 95) return [code === 95 ? "Thunderstorm" : "Thunderstorm, hail", "Storm", "storm"];
+    return ["Unknown", "—", "cloud"];
   }
 
-  // Simple inline SVG icons (no font or network dependency). viewBox 0 0 64 64.
-  const SUN = '<circle cx="32" cy="32" r="12" fill="#ffd25e"/>' +
-    [0, 45, 90, 135, 180, 225, 270, 315].map(a =>
-      `<line x1="32" y1="8" x2="32" y2="15" stroke="#ffd25e" stroke-width="4" stroke-linecap="round" transform="rotate(${a} 32 32)"/>`).join("");
-  const MOON = '<path d="M40 12a20 20 0 1 0 12 30A16 16 0 0 1 40 12z" fill="#dfe6f0"/>';
-  const CLOUD = (fill, dy = 0) => `<path transform="translate(0 ${dy})" d="M18 46h30a10 10 0 0 0 0-20 14 14 0 0 0-27-3 11 11 0 0 0-3 23z" fill="${fill}"/>`;
-  const drops = (color) => [20, 32, 44].map(x =>
-    `<line x1="${x}" y1="50" x2="${x - 4}" y2="60" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/>`).join("");
-  const flakes = [20, 32, 44].map(x => `<circle cx="${x}" cy="55" r="3.5" fill="#fff"/>`).join("");
+  // Stroke icons on a 24px grid, drawn in the current text colour.
+  const CLOUD = "M7 16a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 9a3.5 3.5 0 0 1 0 7z";
+  const CLOUD_UP = "M7 13a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 6a3.5 3.5 0 0 1 0 7z";
+  const SMALL_CLOUD = "M9 20a3.5 3.5 0 0 1-.5-6.96A4.8 4.8 0 0 1 17.5 13.5a3.25 3.25 0 0 1 0 6.5z";
+  const RAYS = "M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4";
   const ICONS = {
-    sun: SUN,
-    moon: MOON,
-    partsun: `<g transform="translate(10 -8) scale(.75)">${SUN}</g>` + CLOUD("#c9d1d9", 4),
-    partmoon: `<g transform="translate(14 -6) scale(.7)">${MOON}</g>` + CLOUD("#c9d1d9", 4),
-    cloud: CLOUD("#aab4bf", 4),
-    fog: CLOUD("#aab4bf", -4) + [48, 56].map(y => `<line x1="12" y1="${y}" x2="52" y2="${y}" stroke="#8a96a3" stroke-width="3.5" stroke-linecap="round"/>`).join(""),
-    rain: CLOUD("#9aa6b2", -6) + drops("#5ab0ff"),
-    sleet: CLOUD("#9aa6b2", -6) + drops("#5ab0ff").replace(/<line x1="32"[^>]*>/, '<circle cx="32" cy="55" r="3.5" fill="#fff"/>'),
-    snow: CLOUD("#c9d1d9", -6) + flakes,
-    storm: CLOUD("#7d8793", -6) + '<path d="M34 44l-8 11h7l-4 9 11-13h-7l4-7z" fill="#ffd25e"/>',
+    sun: `<circle cx="12" cy="12" r="4"/><path d="${RAYS}"/>`,
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    partsun: '<circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/>'
+      + `<path d="${SMALL_CLOUD}"/>`,
+    partmoon: '<path d="M13 8.5A5 5 0 0 1 6.5 2a5 5 0 1 0 6.5 6.5z"/>' + `<path d="${SMALL_CLOUD}"/>`,
+    cloud: `<path d="${CLOUD}"/>`,
+    fog: `<path d="${CLOUD_UP}"/><path d="M5 17h14M7 21h10"/>`,
+    rain: `<path d="${CLOUD}"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/>`,
+    sleet: `<path d="${CLOUD}"/><path d="M9 19l-1 2M17 19l-1 2"/><circle cx="12.5" cy="20" r=".6"/>`,
+    snow: `<path d="${CLOUD}"/><circle cx="8.5" cy="20" r=".6"/><circle cx="12.5" cy="20" r=".6"/><circle cx="16.5" cy="20" r=".6"/>`,
+    storm: `<path d="${CLOUD_UP}"/><path d="M13 13l-3 4h4l-3 4"/>`,
   };
-  const icon = (name, size) =>
-    `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${ICONS[name] || ICONS.cloud}</svg>`;
+  const icon = (name, size, color, width) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}"`
+    + ` stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.cloud}</svg>`;
 
-  const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  const compass = deg => COMPASS[Math.round(deg / 45) % 8];
   const deg = t => `${Math.round(t)}°`;
+  const hh = d => `${String(d.getHours()).padStart(2, "0")}:00`;
   const hhmm = d => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-
-  // Only CSS vars from the dashboard plus fixed sizes: no transitions,
-  // shadows, blur or gradients (Pi Zero 2).
+  // Design tokens; the page's CSS vars win where they're defined.
   const STYLE = `
-    .wx { box-sizing: border-box; display: flex; align-items: center; overflow: hidden;
-      font-family: "DejaVu Sans", sans-serif; color: var(--fg, #eef2f5); }
-    .wx svg { flex: none; }
+    .wx { box-sizing: border-box; font-family: "DejaVu Sans", sans-serif; color: var(--fg, #eef2f5);
+      font-variant-numeric: tabular-nums; }
     .wx-muted { color: var(--muted, #8a96a3); }
-    .wx-stale { opacity: .5; }
-    .wx-hero { width: 368px; height: 160px; justify-content: space-between; padding: 0 6px; }
-    .wx-hero .wx-main { display: flex; flex-direction: column; align-items: center; width: 150px; }
-    .wx-hero .wx-nowrow { display: flex; align-items: center; gap: 4px; }
-    .wx-hero .wx-temp { font-size: 56px; font-weight: bold; line-height: 1; }
-    .wx-hero .wx-cond { font-size: 16px; font-weight: bold; margin-top: 4px; white-space: nowrap; }
-    .wx-hero .wx-meta { font-size: 13px; margin-top: 3px; white-space: nowrap; }
-    .wx-hero .wx-hours { display: flex; gap: 10px; }
-    .wx-h { display: flex; flex-direction: column; align-items: center; font-size: 16px; width: 40px; }
-    .wx-h .wx-ht { font-size: 13px; }
-    .wx-h .wx-hp { color: #5ab0ff; font-size: 12px; height: 14px; }
-    .wx-cap { width: 220px; height: 60px; justify-content: center; gap: 6px; }
-    .wx-cap .wx-temp { font-size: 30px; font-weight: bold; }
-    .wx-cap .wx-cond { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
-    .wx-pair { width: 134px; height: 64px; justify-content: center; gap: 4px; }
-    .wx-pair .wx-temp { font-size: 28px; font-weight: bold; }
+    .wx-dim { opacity: .5; }
+    .wx-cap { display: inline-flex; align-items: center; gap: 6px; height: 100%; white-space: nowrap; }
+    .wx-cap .wx-temp { font-size: 18px; font-weight: bold; }
+    .wx-cap .wx-cond { font-size: 13px; }
+    .wx-hero { width: 368px; display: flex; flex-direction: column; align-items: center; }
+    .wx-hero .wx-now { display: flex; align-items: center; gap: 14px; }
+    .wx-hero .wx-temp { font-size: 80px; font-weight: bold; line-height: 1; }
+    .wx-hero .wx-line { font-size: 15px; color: #c9d1d9; margin-top: 6px; height: 19px; }
+    .wx-hero .wx-hours { width: 330px; display: grid; grid-template-columns: repeat(${HOURS}, minmax(0, 1fr));
+      gap: 6px; margin-top: 30px; }
+    .wx-cell { height: 92px; box-sizing: border-box; padding: 8px 0; border-radius: 12px; background: #11161c;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+    .wx-cell .wx-ct { font-size: 11px; }
+    .wx-cell .wx-cv { font-size: 16px; font-weight: bold; }
+    .wx-cell .wx-bar { width: 22px; height: 22px; display: flex; align-items: flex-end; }
+    .wx-cell .wx-bar div { width: 22px; border-radius: 3px; background: #3a9bdc; }
+    .wx-cell .wx-cp { font-size: 11px; color: #c9d1d9; }
+    .wx-hero .wx-note { font-size: 13px; color: var(--warn, #f2b84b); margin-top: 16px; height: 16px; }
+    .wx-pair { width: 134px; height: 64px; padding: 8px 10px; border-radius: 12px; background: #11161c;
+      display: flex; flex-direction: column; justify-content: space-between; }
+    .wx-pair .wx-label { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wx-pair .wx-temp { font-size: 22px; font-weight: bold; }
+    .wx-pair .wx-cond { font-size: 12px; font-weight: normal; }
   `;
   let styled = false;
   function addStyle() {
@@ -126,9 +133,8 @@
   async function fetchWeather(c) {
     const q = new URLSearchParams({
       latitude: c.lat, longitude: c.lon, timezone: "auto", forecast_days: "2", timeformat: "unixtime",
-      wind_speed_unit: "mph",
-      current: "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m",
-      hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
+      current: "temperature_2m,weather_code,is_day",
+      hourly: "temperature_2m,precipitation_probability",
       daily: "temperature_2m_max,temperature_2m_min",
     });
     const r = await fetch(`${API}?${q}`, { cache: "no-store" });
@@ -141,54 +147,68 @@
   // boundaries for the daily high/low.
   const at = s => new Date(s * 1000);
 
-  function nextHours(h, now) {
+  // Hourly slots from the current hour on.
+  function hoursFrom(h, now, n) {
     const out = [];
-    for (let i = 0; i < h.time.length && out.length < HOURS; i++) {
+    for (let i = 0; i < h.time.length && out.length < n; i++) {
       const t = at(h.time[i]);
-      if (t <= now) continue;
-      if (!out.length || t - out[out.length - 1].t >= HOUR_STEP * 3_600_000) {
-        out.push({ t, temp: h.temperature_2m[i], code: h.weather_code[i], day: h.is_day[i],
-          pop: h.precipitation_probability[i] });
-      }
+      if (t.getTime() + 3_600_000 <= now) continue;
+      out.push({ t, temp: h.temperature_2m[i], pop: h.precipitation_probability[i] ?? 0 });
     }
     return out;
+  }
+
+  // "Rain until about 18:00" / "Rain from about 15:00", or "".
+  function rainNote(h, now) {
+    const hrs = hoursFrom(h, now, NOTE_LOOKAHEAD);
+    if (!hrs.length) return "";
+    const wet = x => x.pop >= RAINY_POP;
+    if (wet(hrs[0])) {
+      const dry = hrs.find(x => !wet(x));
+      return dry ? `Rain until about ${hh(dry.t)}` : "Rain all day";
+    }
+    const next = hrs.find(wet);
+    return next ? `Rain from about ${hh(next.t)}` : "";
   }
 
   // Each zone returns an HTML string; mount() only writes it when it changes.
   const ZONES = {
     hero(c, data, stale) {
-      if (!data) return `<div class="wx wx-hero"><span class="wx-muted">Weather loading…</span></div>`;
+      if (!data) return `<div class="wx wx-hero"><div class="wx-line wx-muted">Loading weather…</div></div>`;
+      const now = Date.now();
       const cur = data.current;
-      const [label, ic] = describe(cur.weather_code, cur.is_day);
-      const hours = nextHours(data.hourly, Date.now()).map(x => `<div class="wx-h">
-          <span class="wx-ht wx-muted">${String(x.t.getHours()).padStart(2, "0")}:00</span>
-          ${icon(describe(x.code, x.day)[1], 32)}
-          <span>${deg(x.temp)}</span>
-          <span class="wx-hp">${x.pop >= 20 ? x.pop + "%" : ""}</span>
+      const [label, , ic] = describe(cur.weather_code, cur.is_day);
+      const cells = hoursFrom(data.hourly, now, HOURS).map(x => `<div class="wx-cell">
+          <div class="wx-ct wx-muted">${hh(x.t)}</div>
+          <div class="wx-cv">${deg(x.temp)}</div>
+          <div class="wx-bar"><div style="height:${Math.max(2, Math.round(22 * x.pop / 100))}px"></div></div>
+          <div class="wx-cp">${x.pop}%</div>
         </div>`).join("");
-      const where = stale ? `stale since ${hhmm(stale)}` : esc(c.place);
+      const note = stale ? `Weather stale since ${hhmm(stale)}` : rainNote(data.hourly, now);
       return `<div class="wx wx-hero">
-        <div class="wx-main${stale ? " wx-stale" : ""}">
-          <div class="wx-nowrow">${icon(ic, 52)}<span class="wx-temp">${deg(cur.temperature_2m)}</span></div>
-          <div class="wx-cond">${label}</div>
-          <div class="wx-meta wx-muted">H ${deg(data.daily.temperature_2m_max[0])} L ${deg(data.daily.temperature_2m_min[0])} · feels ${deg(cur.apparent_temperature)}</div>
-          <div class="wx-meta wx-muted">${Math.round(cur.wind_speed_10m)} mph ${compass(cur.wind_direction_10m)}${where ? " · " + where : ""}</div>
-        </div>
-        <div class="wx-hours">${hours}</div>
+        <div class="wx-now${stale ? " wx-dim" : ""}">${icon(ic, 60, "#c9d1d9", 1.5)}<span class="wx-temp">${deg(cur.temperature_2m)}</span></div>
+        <div class="wx-line${stale ? " wx-dim" : ""}">${label} · H ${deg(data.daily.temperature_2m_max[0])} L ${deg(data.daily.temperature_2m_min[0])}</div>
+        <div class="wx-hours${stale ? " wx-dim" : ""}">${cells}</div>
+        <div class="wx-note">${note}</div>
       </div>`;
     },
     cap(c, data, stale) {
       if (!data) return `<div class="wx wx-cap"></div>`;
       const cur = data.current;
-      const [label, ic] = describe(cur.weather_code, cur.is_day);
-      return `<div class="wx wx-cap${stale ? " wx-stale" : ""}">${icon(ic, 40)}<span class="wx-temp">${deg(cur.temperature_2m)}</span><span class="wx-cond wx-muted">${label}</span></div>`;
+      const [, word, ic] = describe(cur.weather_code, cur.is_day);
+      return `<div class="wx wx-cap${stale ? " wx-dim" : ""}">${icon(ic, 22, "#8a96a3", 1.8)}`
+        + `<span class="wx-temp">${deg(cur.temperature_2m)}</span><span class="wx-cond wx-muted">${word}</span></div>`;
     },
     pair(c, data, stale) {
-      if (!data) return `<div class="wx wx-pair"></div>`;
+      const head = `<div class="wx-label wx-muted">${esc(c.place || "Weather")}</div>`;
+      if (!data) return `<div class="wx wx-pair">${head}<div class="wx-temp wx-muted">–</div></div>`;
       const cur = data.current;
-      return `<div class="wx wx-pair${stale ? " wx-stale" : ""}">${icon(describe(cur.weather_code, cur.is_day)[1], 36)}<span class="wx-temp">${deg(cur.temperature_2m)}</span></div>`;
+      const [, word] = describe(cur.weather_code, cur.is_day);
+      return `<div class="wx wx-pair${stale ? " wx-dim" : ""}">${head}`
+        + `<div class="wx-temp">${deg(cur.temperature_2m)}<span class="wx-cond wx-muted"> ${word}</span></div></div>`;
     },
   };
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 
   function mount(el, ctx) {
     ctx = ctx || {};
@@ -222,5 +242,5 @@
   }
 
   window.KioskTiles = window.KioskTiles || {};
-  window.KioskTiles.weather = { mount };
+  window.KioskTiles.weather = { mount, settings };
 })();

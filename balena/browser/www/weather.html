@@ -4,29 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=480, height=480, user-scalable=no">
 <title>Weather</title>
-<!-- Standalone weather page (KIOSK_URL=file:///srv/weather.html), also a
-     preview of the tile's zones until the swipeable layout lands. -->
+<!-- Standalone Weather page (KIOSK_URL=file:///srv/weather.html), laid out
+     like the design system's Weather page, until the swipeable pager lands. -->
 <style>
   :root { --bg: #05070a; --fg: #eef2f5; --muted: #8a96a3; --ok: #5fd38d; --warn: #f2b84b; }
   html, body { margin: 0; width: 480px; height: 480px; background: var(--bg); color: var(--fg);
     overflow: hidden; font-family: "DejaVu Sans", sans-serif; user-select: none; }
-  #face { position: absolute; inset: 0; border-radius: 50%; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 14px; }
-  #clock { font-size: 64px; font-weight: bold; line-height: 1; }
+  #cap { position: absolute; top: 78px; left: 130px; width: 220px; height: 44px; display: flex;
+    flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); }
+  #cap .title { font-size: 13px; letter-spacing: 2px; }
+  #cap .sub { font-size: 12px; }
+  #hero { position: absolute; top: 132px; left: 56px; width: 368px; }
 </style>
 <script src="config.js"></script>
 <script src="tiles/weather.js"></script>
 </head>
 <body>
-<div id="face">
-  <div id="clock">--:--</div>
-  <div id="hero"></div>
-</div>
+<div id="cap"><div class="title">WEATHER</div><div class="sub" id="place"></div></div>
+<div id="hero"></div>
 <script>
-  const pad = n => String(n).padStart(2, "0");
-  const tick = () => { const d = new Date(); document.getElementById("clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  tick(); setInterval(tick, 10_000);
-  KioskTiles.weather.mount(document.getElementById("hero"), { config: window.KIOSK_CONFIG, zone: "hero" });
+  const cfg = window.KIOSK_CONFIG || {};
+  document.getElementById("place").textContent = KioskTiles.weather.settings(cfg).place;
+  KioskTiles.weather.mount(document.getElementById("hero"), { config: cfg, zone: "hero" });
 </script>
 </body>
 </html>

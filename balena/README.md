@@ -21,7 +21,7 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `browser/www/tiles/tube.js` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/tube.html` | Preview of the tube tile in all three zones |
 | `browser/www/tiles/weather.js` | Weather tile (Open-Meteo, no key): `cap` strip on the bus page, `hero` on `weather.html` |
-| `browser/www/weather.html` | Clock plus the weather tile's `hero` zone |
+| `browser/www/weather.html` | Weather page: the tile's tall `hero` (now, 5 hourly cells, rain note) |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
