@@ -1,3 +1,4 @@
 /target
 *.img
 balena/touch/hyperpixel2r-touch
+__pycache__/
