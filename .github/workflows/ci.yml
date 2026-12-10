@@ -62,6 +62,23 @@ jobs:
       # Typecheck and emit in one pass; the Docker build compiles again for the image.
       - run: npm run build
 
+  creds:
+    name: Credential CLI (ruff, ty, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/creds
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          working-directory: tools/creds
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run ty check
+      - run: uv run pytest
+
   splash:
     name: Boot splash renders and matches committed .png
     runs-on: ubuntu-latest

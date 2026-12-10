@@ -6,20 +6,15 @@ https://github.com/Memphius/monimoto_hassio, so it can break whenever
 Monimoto changes their app.
 
 Signing in needs a code that Monimoto emails you, so it's done once on a
-laptop with this same file (standard library only):
-
-    MONIMOTO_APP_BASIC_AUTH='user:pass' \\
-        python3 balena/data/providers/monimoto.py login you@example.com
-
-That prints a refresh token for the balena device variable
-MONIMOTO_REFRESH_TOKEN. The provider then keeps its tokens refreshed in its
+laptop with ``kiosk-creds login monimoto`` (tools/creds), which sets
+MONIMOTO_APP_BASIC_AUTH and MONIMOTO_REFRESH_TOKEN in balena. The provider then keeps its tokens refreshed in its
 data dir; setting a new MONIMOTO_REFRESH_TOKEN replaces them.
 
 Device variables:
   MONIMOTO_APP_BASIC_AUTH  "user:pass" HTTP basic credentials the Monimoto app
                            sends on its /auth calls (BASIC_AUTH_USER and
                            BASIC_AUTH_PASS in the integration's const.py).
-  MONIMOTO_REFRESH_TOKEN   from ``login`` above.
+  MONIMOTO_REFRESH_TOKEN   set by ``kiosk-creds login monimoto``.
   MONIMOTO_API_HOST        optional, default https://octopus-lb.monimoto.com
   MONIMOTO_INTERVAL        optional poll interval in seconds, default 600
 """
@@ -31,17 +26,13 @@ import base64
 import hashlib
 import json
 import os
-import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-if __package__ in (None, ""):  # run as a script for `login`
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from providers import Provider, ProviderError  # noqa: E402
+from providers import Provider, ProviderError
 
 DEFAULT_API_HOST = "https://octopus-lb.monimoto.com"
 # The app treats access tokens as good for about 7.5 hours; refresh a bit early.
@@ -89,25 +80,6 @@ class MonimotoClient:
         if status >= 300 or not isinstance(payload, dict):
             raise ApiError(f"{path} returned {status}")
         return payload
-
-    def request_login(self, email: str) -> dict[str, Any]:
-        """Starts email login: Monimoto emails a code. Returns the challenge."""
-        return self._auth_post(
-            "/auth/login",
-            {"email": email.strip().lower(), "firebase_user_id": None, "language": "en", "phone": None},
-        )
-
-    def confirm_login(self, challenge: dict[str, Any], code: int) -> dict[str, Any]:
-        return self._auth_post(
-            "/auth/confirm",
-            {
-                "uid": challenge["uid"],
-                "email_challenge": challenge.get("email_challenge"),
-                "email_code": code,
-                "sms_challenge": None,
-                "sms_code": None,
-            },
-        )
 
     def refresh(self, refresh_token: str) -> dict[str, Any]:
         return self._auth_post("/auth/tokens", {"refresh_token": refresh_token})
@@ -187,7 +159,7 @@ class MonimotoProvider(Provider):
         except AuthRejected:
             raise ProviderError(
                 "login_needed",
-                "Monimoto sign-in expired: run the login script and update MONIMOTO_REFRESH_TOKEN",
+                "Monimoto sign-in expired: run kiosk-creds login monimoto",
                 retry_after=3600,
             ) from None
         self.store.state.update(
@@ -231,25 +203,3 @@ def create() -> MonimotoProvider | None:
         return None
     return MonimotoProvider(client, refresh_token, int(os.environ.get("MONIMOTO_INTERVAL", "600")))
 
-
-def _login(email: str) -> int:
-    client = _client_from_env()
-    if client is None:
-        print("Set MONIMOTO_APP_BASIC_AUTH='user:pass' first (see this file's docstring).", file=sys.stderr)
-        return 2
-    challenge = client.request_login(email)
-    print(f"Monimoto has emailed a code to {email}.", file=sys.stderr)
-    tokens = client.confirm_login(challenge, int(input("Code: ").strip()))
-    if not tokens.get("refresh_token"):
-        print("Login worked but Monimoto returned no refresh token.", file=sys.stderr)
-        return 1
-    print("\nSet this as the balena device variable MONIMOTO_REFRESH_TOKEN:\n", file=sys.stderr)
-    print(tokens["refresh_token"])
-    return 0
-
-
-if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "login":
-        sys.exit(_login(sys.argv[2]))
-    print(__doc__, file=sys.stderr)
-    sys.exit(2)
