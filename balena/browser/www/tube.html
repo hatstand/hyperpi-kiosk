@@ -27,17 +27,6 @@
   <div id="hero"></div>
   <div class="pairs"><div id="pair"></div></div>
 </div>
-<script>
-  // ?zone=hero shows a single zone; ?lines=...&stop=... override config when previewing.
-  const q = new URLSearchParams(location.search);
-  const config = Object.assign({}, window.KIOSK_CONFIG || {});
-  if (q.get("lines")) config.KIOSK_TUBE_LINES = q.get("lines");
-  if (q.get("stop")) config.KIOSK_TUBE_STOP = q.get("stop");
-  for (const zone of ["cap", "hero", "pair"]) {
-    const el = document.getElementById(zone);
-    if (q.get("zone") && q.get("zone") !== zone) { el.remove(); continue; }
-    KioskTiles.tube.mount(el, { config, zone });
-  }
-</script>
+<script src="tube-preview.js"></script>
 </body>
 </html>
