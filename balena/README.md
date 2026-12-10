@@ -17,14 +17,39 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `docker-compose.yml` | `touch` and `browser` services (both privileged) |
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
-| `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` |
-| `browser/www/tiles/tube.js` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
-| `browser/www/tube.html` | Preview of the tube tile in all three zones |
+| `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
+| `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
+| `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
+| `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
 | `boot/` | `config.txt` and `cmdline.txt` baked into the image |
 | `make-image.sh` | Builds a complete flashable image |
+
+## Page code: strict TypeScript
+
+Every script the kiosk runs is TypeScript in `browser/src/`, checked with `strict`
+plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and friends
+(`browser/tsconfig.json`). The browser image compiles it in a Node build stage and
+ships only plain `.js`, so the Pi Zero never runs a compiler or bundler. Generated
+`.js` is git-ignored, and CI (`browser/check-sources.sh`) fails on committed `.js`
+or inline `<script>` blocks.
+
+- Pages load as `file://` in Cog with classic `<script src>` tags, so each `.ts` file
+  is a script, not a module: no `import`/`export`. Wrap the body in an IIFE so names
+  stay local. `src/x.ts` becomes `www/x.js`; `src/tiles/x.ts` becomes `www/tiles/x.js`.
+- Shared types are global, in `src/types/`: the tile contract (`KioskTile`,
+  `KioskTileContext`, `KioskZone`), `KioskConfig` (`window.KIOSK_CONFIG`), the
+  `kiosk:value` event (`KioskValueMap`), and the TfL response shapes.
+- Config values are `string | undefined`; read them as `config["KIOSK_FOO"]`.
+
+```sh
+cd balena/browser
+npm ci
+npm run build       # typecheck and write www/**/*.js, then open www/*.html locally
+npm run watch       # rebuild on save
+```
 
 ## Set up a fleet
 

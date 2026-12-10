@@ -1,0 +1,13 @@
+{
+  "name": "kiosk-browser",
+  "private": true,
+  "description": "Kiosk pages and tiles. TypeScript in src/ compiles to classic scripts in www/.",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "watch": "tsc -p . --watch"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
