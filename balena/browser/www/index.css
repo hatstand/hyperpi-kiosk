@@ -102,3 +102,15 @@
   font-weight: bold;
   color: var(--warn);
 }
+
+/* Warning chip (tiles/warnings.css); hidden while every source is OK. */
+#warnings {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  left: 0;
+}
+
+#warnings[hidden] {
+  display: none;
+}

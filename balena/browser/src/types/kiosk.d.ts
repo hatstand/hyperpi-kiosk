@@ -1,8 +1,11 @@
 // Shared, global declarations for kiosk pages and tiles. Tiles are classic
 // scripts, so nothing here is imported: these types are visible everywhere in src/.
 
-/** Where a tile is drawn on the round screen (see the design system canvas). */
-type KioskZone = "hero" | "pair" | "cap";
+/**
+ * Where a tile is drawn on the round screen (see the design system canvas):
+ * hero 368x160, pair cell 134x64, cap 220x60, caption one short line near the bottom.
+ */
+type KioskZone = "hero" | "pair" | "cap" | "caption";
 
 /**
  * window.KIOSK_CONFIG, written at container start by entrypoint.sh from every
