@@ -6,9 +6,9 @@ import asyncio
 import json
 import tempfile
 import webbrowser
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import httpx
 from pyporscheconnectapi.account import PorscheConnectAccount
@@ -20,9 +20,6 @@ from pyporscheconnectapi.exceptions import (
     PorscheWrongCredentialsError,
 )
 from pyporscheconnectapi.oauth2 import Captcha
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 CAPTCHA_TRIES = 3
 

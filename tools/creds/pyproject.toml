@@ -40,15 +40,13 @@ ignore = [
     "D213",    # incompatible with D212
     "D100", "D101", "D102", "D103", "D104", "D105", "D107",  # docstrings where they help, not everywhere
     "TRY003",  # messages built at the raise site are clearer here
+    "TC",      # flake8-type-checking: no `if TYPE_CHECKING:` import shuffling
     "T201",    # no print(); output goes through rich, but tests may print
     "CPY001",  # the repo LICENSE covers every file
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "PLR2004", "ANN401", "SLF001", "S105", "S106", "INP001"]
-
-[tool.ruff.lint.flake8-type-checking]
-runtime-evaluated-base-classes = []
 
 [tool.ty.rules]
 all = "error"

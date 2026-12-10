@@ -8,14 +8,12 @@ token that ``balena login`` (the balena CLI) saved, or BALENA_API_KEY.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Self, cast
+from typing import Literal, Self, cast
 
 import httpx
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 type Json = dict[str, object]
 type Scope = Literal["fleet", "fleet service", "device", "device service"]

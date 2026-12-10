@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 from kiosk_creds.balena import Balena, BalenaError, Device, Fleet, VarLocation, find_token, quote
 
 from .fake_balena import DEVICE_ID, FLEET_ID, FakeBalena
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 @pytest.fixture

@@ -6,13 +6,11 @@ import http.server
 import secrets
 import urllib.parse
 import webbrowser
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast, override
+from typing import cast, override
 
 import httpx
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 AUTH_HOST = "https://www.mytaglist.com"
 API_HOST = "https://wirelesstag.net"
