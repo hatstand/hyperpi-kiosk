@@ -1,0 +1,196 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=480, height=480, user-scalable=no">
+<title>Kiosk</title>
+<style>
+  :root {
+    --bg: #05070a;
+    --fg: #eef2f5;
+    --muted: #8a96a3;
+    --accent: #e1251b;      /* London bus red */
+    --ok: #5fd38d;
+    --warn: #f2b84b;
+  }
+  html, body {
+    margin: 0; width: 480px; height: 480px; background: var(--bg); color: var(--fg);
+    overflow: hidden; font-family: "DejaVu Sans", sans-serif; user-select: none;
+  }
+  /* Everything sits inside the circle; the safe square is about 340px. */
+  #face {
+    position: absolute; inset: 0; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #clock { font-size: 76px; font-weight: bold; letter-spacing: 1px; line-height: 1; }
+  #date { font-size: 17px; color: var(--muted); margin: 6px 0 22px; }
+  .dir { width: 340px; margin: 6px 0; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .route {
+    background: var(--accent); color: #fff; font-weight: bold; font-size: 20px;
+    padding: 2px 9px; border-radius: 4px;
+  }
+  .to { font-size: 20px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .times { display: flex; gap: 18px; align-items: baseline; margin: 4px 0 0 2px; min-height: 40px; }
+  .t { font-size: 34px; font-weight: bold; }
+  .t small { font-size: 15px; font-weight: normal; color: var(--muted); margin-left: 2px; }
+  .t.due { color: var(--ok); }
+  .t.later { font-size: 24px; color: #c9d1d9; }
+  .none { font-size: 18px; color: var(--muted); }
+  .stop { font-size: 13px; color: var(--muted); margin-left: 2px; }
+  #status { position: absolute; bottom: 58px; width: 100%; text-align: center; font-size: 13px; }
+  #status.closure { color: var(--warn); }
+  #status.stale { color: var(--warn); font-weight: bold; }
+</style>
+</head>
+<body>
+<div id="face">
+  <div id="clock">--:--</div>
+  <div id="date"></div>
+  <div id="dirs"></div>
+</div>
+<div id="status"></div>
+
+<script>
+// --- Configuration ---------------------------------------------------------
+// Each direction lists stops in order of preference. A stop with an active
+// TfL "Closure" disruption is skipped, so the page switches back to Ellington
+// Street by itself when it reopens.
+const LINE = "153";
+const DIRECTIONS = [
+  {
+    to: "Finsbury Park",
+    stops: [
+      { id: "490004316N", name: "Ellington St (X)" },
+      { id: "490010518N", name: "Westbourne Rd (W)" },
+    ],
+  },
+  {
+    to: "Liverpool Street",
+    stops: [
+      { id: "490003403S", name: "Ellington St (U)" },
+      { id: "490010518S", name: "Offord Rd (V)" },
+    ],
+  },
+];
+const API = "https://api.tfl.gov.uk";
+const ARRIVALS_EVERY_MS = 30_000;
+const CLOSURES_EVERY_MS = 10 * 60_000;
+const STALE_AFTER_MS = 2 * 60_000;
+const SHOW = 3;
+
+// --- State -----------------------------------------------------------------
+const closed = new Map();       // stopId -> closure end Date, or absent
+const arrivals = new Map();     // direction index -> {stop, times: [Date], closedSkipped: [stop]}
+let lastOk = 0;
+
+async function getJson(path) {
+  const r = await fetch(API + path, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${r.status} ${path}`);
+  return r.json();
+}
+
+async function refreshClosures() {
+  const ids = DIRECTIONS.flatMap(d => d.stops.map(s => s.id));
+  const now = Date.now();
+  await Promise.all(ids.map(async id => {
+    try {
+      const ds = await getJson(`/StopPoint/${id}/Disruption`);
+      const active = ds.find(d => d.type === "Closure"
+        && Date.parse(d.fromDate) <= now && now < Date.parse(d.toDate));
+      if (active) closed.set(id, new Date(active.toDate)); else closed.delete(id);
+    } catch (e) {
+      console.warn("closure check failed", id, e);   // keep the previous answer
+    }
+  }));
+}
+
+function chooseStop(dir) {
+  const skipped = [];
+  for (const s of dir.stops) {
+    if (!closed.has(s.id)) return { stop: s, skipped };
+    skipped.push(s);
+  }
+  return { stop: dir.stops[dir.stops.length - 1], skipped };  // all closed: show the last anyway
+}
+
+async function refreshArrivals() {
+  let ok = true;
+  await Promise.all(DIRECTIONS.map(async (dir, i) => {
+    const { stop, skipped } = chooseStop(dir);
+    try {
+      const list = await getJson(`/StopPoint/${stop.id}/Arrivals`);
+      const times = list.filter(a => a.lineName === LINE)
+        .map(a => new Date(a.expectedArrival))
+        .sort((a, b) => a - b);
+      arrivals.set(i, { stop, skipped, times });
+    } catch (e) {
+      ok = false;
+      console.warn("arrivals failed", stop.id, e);
+      const prev = arrivals.get(i);
+      if (!prev || prev.stop.id !== stop.id) arrivals.set(i, { stop, skipped, times: [] });
+    }
+  }));
+  if (ok) lastOk = Date.now();
+  render();
+}
+
+// --- Rendering -------------------------------------------------------------
+const pad = n => String(n).padStart(2, "0");
+const fmtDay = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+function renderClock() {
+  const now = new Date();
+  document.getElementById("clock").textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  document.getElementById("date").textContent = fmtDay(now);
+}
+
+function timeHtml(t, idx, now) {
+  const mins = Math.floor((t - now) / 60_000);
+  if (mins <= 0) return `<span class="t due">due</span>`;
+  return `<span class="t${idx ? " later" : ""}">${mins}<small>min</small></span>`;
+}
+
+function render() {
+  const now = Date.now();
+  const html = DIRECTIONS.map((dir, i) => {
+    const a = arrivals.get(i);
+    const upcoming = a ? a.times.filter(t => t - now > -30_000).slice(0, SHOW) : [];
+    const times = upcoming.length
+      ? upcoming.map((t, idx) => timeHtml(t, idx, now)).join("")
+      : `<span class="none">${a ? "no buses due" : "loading…"}</span>`;
+    const stop = a ? `from ${a.stop.name}` : "";
+    return `<div class="dir">
+      <div class="head"><span class="route">${LINE}</span><span class="to">${dir.to}</span></div>
+      <div class="times">${times}</div>
+      <div class="stop">${stop}</div>
+    </div>`;
+  }).join("");
+  document.getElementById("dirs").innerHTML = html;
+
+  // One status line: staleness wins, otherwise any closure we're routing around.
+  const status = document.getElementById("status");
+  const stale = lastOk && now - lastOk > STALE_AFTER_MS;
+  const skippedUntil = [...arrivals.values()].flatMap(a => a.skipped).map(s => closed.get(s.id)).find(Boolean);
+  status.className = stale ? "stale" : "closure";
+  status.textContent = stale
+    ? `TfL data stale (last ${new Date(lastOk).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })})`
+    : skippedUntil
+      ? `Ellington St stop closed until ${skippedUntil.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+      : "";
+}
+
+// --- Main loop -------------------------------------------------------------
+async function start() {
+  renderClock();
+  render();
+  await refreshClosures();
+  await refreshArrivals();
+  setInterval(refreshArrivals, ARRIVALS_EVERY_MS);
+  setInterval(async () => { await refreshClosures(); render(); }, CLOSURES_EVERY_MS);
+  setInterval(() => { renderClock(); render(); }, 1000);
+}
+start();
+</script>
+</body>
+</html>

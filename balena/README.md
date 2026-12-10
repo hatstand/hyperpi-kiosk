@@ -17,7 +17,8 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `docker-compose.yml` | `touch` and `browser` services (both privileged) |
 | `touch/` | Debian slim + `kmod` (loads `uinput`) + the static touch binary |
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
-| `browser/test.html` | Default page: round dial, clock and touch-point visualiser |
+| `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` |
+| `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
 | `boot/` | `config.txt` and `cmdline.txt` baked into the image |
@@ -43,8 +44,9 @@ cd balena
 balena push <org>/<fleet> --source .
 ```
 
-Set `KIOSK_URL` (a fleet or device environment variable) to the dashboard URL. It
-defaults to the built-in test page. `COG_PLATFORM_PARAMS` passes `--platform-params`
+Set `KIOSK_URL` (a fleet or device environment variable) to show a different page. It
+defaults to the built-in bus dashboard (`file:///srv/index.html`); the touch test is at
+`file:///srv/touch-test.html`. `COG_PLATFORM_PARAMS` passes `--platform-params`
 through to Cog.
 
 ## Build a flashable image
