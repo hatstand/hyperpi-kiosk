@@ -73,6 +73,11 @@ Every source gets the common checks: two failed updates in a row, data older tha
 to clear). Severities: `soon` (degraded) and `needs_you` (broken until someone acts). A
 `fix` of `{ kind: "cli", service }` shows as `kiosk-creds login <service>`.
 
+`www/warnings.html` lists every issue, worst first; tap a row for when it started, the last
+good data, the next retry, and the fix. The `warnings` tile (`src/tiles/warnings.ts`) is the
+small summary that links there: a chip in the `caption` zone (hidden while all is well) or a
+cell in the `pair` zone.
+
 ## Page styles: linted CSS files
 
 All styling is plain `.css` under `browser/www/`, linked from each page with
