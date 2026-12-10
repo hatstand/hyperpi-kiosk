@@ -5,13 +5,13 @@ app uses, as documented by the community Home Assistant integration
 https://github.com/Memphius/monimoto_hassio, so it can break whenever
 Monimoto changes their app.
 
-Signing in needs a code that Monimoto emails you, so it's done once on a
-laptop with this same file (standard library only):
+Signing in needs a code that Monimoto emails you, so it's done once on your
+computer, with ``kiosk-creds login monimoto`` (tools/creds) or with this file:
 
     MONIMOTO_APP_BASIC_AUTH='user:pass' \\
         python3 balena/data/providers/monimoto.py login you@example.com
 
-That prints a refresh token for the balena device variable
+That gives a refresh token for the balena device variable
 MONIMOTO_REFRESH_TOKEN. The provider then keeps its tokens refreshed in its
 data dir; setting a new MONIMOTO_REFRESH_TOKEN replaces them.
 
@@ -34,22 +34,29 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 if __package__ in (None, ""):  # run as a script for `login`
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from providers import Provider, ProviderError  # noqa: E402
+from providers import Fix, Issue, PollRecord, Provider, ProviderError, Severity
 
 DEFAULT_API_HOST = "https://octopus-lb.monimoto.com"
 # The app treats access tokens as good for about 7.5 hours; refresh a bit early.
 ACCESS_TOKEN_LIFETIME_S = 7 * 3600
 TIMEOUT_S = 20
+HTTP_UNAUTHORIZED = 401
+HTTP_REJECTED = frozenset({400, 401, 403})
+HTTP_ERROR_FROM = 300
+LOW_BATTERY_PCT = 20
+# Trackers check in at least daily; this long without a report means trouble.
+SILENT_AFTER_S = 2 * 24 * 3600
 
 
-class AuthRejected(Exception):
+class AuthRejectedError(Exception):
     """Monimoto rejected our credentials or refresh token."""
 
 
@@ -57,9 +64,12 @@ class ApiError(Exception):
     pass
 
 
-def _request(method: str, url: str, headers: dict[str, str], body: Any = None) -> tuple[int, Any]:
+def _request(method: str, url: str, headers: dict[str, str], body: object = None) -> tuple[int, object]:
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, method=method)
+    if urllib.parse.urlsplit(url).scheme not in {"https", "http"}:
+        msg = "Monimoto API host must be an http(s) URL"
+        raise ApiError(msg)
+    req = urllib.request.Request(url, data=data, method=method)  # noqa: S310 - scheme checked above
     req.add_header("Accept", "application/json")
     req.add_header("Accept-Language", "en")
     if data is not None:
@@ -67,14 +77,15 @@ def _request(method: str, url: str, headers: dict[str, str], body: Any = None) -
     for k, v in headers.items():
         req.add_header(k, v)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
-            status, raw = resp.status, resp.read()
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - scheme checked above
+            status, raw = int(resp.status), bytes(resp.read())
     except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read()
+        status, raw = int(e.code), bytes(e.read())
     try:
-        return status, (json.loads(raw) if raw else None)
+        payload: object = json.loads(raw) if raw else None
     except ValueError:
-        return status, None
+        payload = None
+    return status, payload
 
 
 class MonimotoClient:
@@ -84,10 +95,12 @@ class MonimotoClient:
 
     def _auth_post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         status, payload = _request("POST", self.api_host + path, {"Authorization": self._basic}, body)
-        if status in (400, 401, 403):
-            raise AuthRejected(f"{path} returned {status}")
-        if status >= 300 or not isinstance(payload, dict):
-            raise ApiError(f"{path} returned {status}")
+        if status in HTTP_REJECTED:
+            msg = f"{path} returned {status}"
+            raise AuthRejectedError(msg)
+        if status >= HTTP_ERROR_FROM or not isinstance(payload, dict):
+            msg = f"{path} returned {status}"
+            raise ApiError(msg)
         return payload
 
     def request_login(self, email: str) -> dict[str, Any]:
@@ -112,7 +125,7 @@ class MonimotoClient:
     def refresh(self, refresh_token: str) -> dict[str, Any]:
         return self._auth_post("/auth/tokens", {"refresh_token": refresh_token})
 
-    def get(self, path: str, access_token: str) -> tuple[int, Any]:
+    def get(self, path: str, access_token: str) -> tuple[int, object]:
         return _request("GET", self.api_host + path, {"Authorization": f"Bearer {access_token}"})
 
 
@@ -141,7 +154,7 @@ class TokenStore:
         tmp.replace(self.path)
 
 
-def _num(v: Any) -> float | None:
+def _num(v: object) -> float | None:
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
@@ -173,48 +186,125 @@ def summarize_device(d: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _str(v: object) -> str:
+    if not isinstance(v, str) or not v:
+        msg = "Monimoto returned no token"
+        raise ApiError(msg)
+    return v
+
+
 class MonimotoProvider(Provider):
     name = "monimoto"
+    label = "Monimoto bike tracker"
+    creds_service = "monimoto"
+    token_var = "MONIMOTO_REFRESH_TOKEN"  # noqa: S105 - a variable name, not a secret
 
     def __init__(self, client: MonimotoClient, refresh_token: str, interval: int) -> None:
         self.client = client
         self.interval = interval
         self.store = TokenStore(self.data_dir / "tokens.json", refresh_token)
+        # Facts from the latest good poll that health() reports on, so it needs no network.
+        self.devices: list[dict[str, Any]] = []
+        self.sim_deactivated: list[str] = []
 
     def _refresh_access(self) -> str:
         try:
             tokens = self.client.refresh(self.store.state["refresh_token"])
-        except AuthRejected:
+        except AuthRejectedError:
             raise ProviderError(
                 "login_needed",
-                "Monimoto sign-in expired: run the login script and update MONIMOTO_REFRESH_TOKEN",
+                "Monimoto refused the saved login. Run `kiosk-creds login monimoto`.",
                 retry_after=3600,
             ) from None
+        access = _str(tokens.get("access_token"))
         self.store.state.update(
-            access_token=tokens["access_token"],
+            access_token=access,
             # Keep the old refresh token if the server doesn't rotate it.
             refresh_token=tokens.get("refresh_token") or self.store.state["refresh_token"],
             expires_at=time.time() + ACCESS_TOKEN_LIFETIME_S,
         )
         self.store.save()
-        return tokens["access_token"]
+        return access
 
     def _access_token(self) -> str:
         s = self.store.state
-        if s.get("access_token") and s.get("expires_at", 0) > time.time():
-            return s["access_token"]
+        access = s.get("access_token")
+        if isinstance(access, str) and access and s.get("expires_at", 0) > time.time():
+            return access
         return self._refresh_access()
 
     def _fetch(self) -> dict[str, Any]:
         status, payload = self.client.get("/devices", self._access_token())
-        if status == 401:
+        if status == HTTP_UNAUTHORIZED:
             status, payload = self.client.get("/devices", self._refresh_access())
-        if status >= 300 or not isinstance(payload, list):
-            raise ApiError(f"/devices returned {status}")
-        return {"devices": [summarize_device(d) for d in payload]}
+        if status >= HTTP_ERROR_FROM or not isinstance(payload, list):
+            msg = f"/devices returned {status}"
+            raise ApiError(msg)
+        raw = [d for d in payload if isinstance(d, dict)]
+        devices = [summarize_device(d) for d in raw]
+        self.devices = devices
+        self.sim_deactivated = [
+            str(s["name"]) for d, s in zip(raw, devices, strict=True) if d.get("sim_is_deactivated")
+        ]
+        return {"devices": devices}
 
+    @override
     async def poll(self) -> dict[str, Any]:
         return await asyncio.to_thread(self._fetch)
+
+    @override
+    def health(self, record: PollRecord) -> list[Issue]:
+        return tracker_issues(self.devices, self.sim_deactivated, time.time())
+
+
+def tracker_issues(devices: list[dict[str, Any]], sim_deactivated: list[str], now: float) -> list[Issue]:
+    """Problems only the tracker knows about, from the latest good poll."""
+    issues = [
+        Issue(
+            code="sim_deactivated",
+            severity=Severity.NEEDS_YOU,
+            title=f"{name}: tracker SIM deactivated",
+            detail="The tracker can't report until its subscription or SIM is sorted out.",
+            fix=Fix(kind="text", text="Check the subscription in the Monimoto app."),
+        )
+        for name in sim_deactivated
+    ]
+    for d in devices:
+        name = str(d.get("name"))
+        pct = _num(d.get("battery_pct"))
+        if d.get("battery_low") or (pct is not None and pct <= LOW_BATTERY_PCT):
+            issues.append(
+                Issue(
+                    code="tracker_battery_low",
+                    severity=Severity.SOON,
+                    title=f"{name}: tracker battery low",
+                    detail=f"{round(pct)}% left" if pct is not None else None,
+                    fix=Fix(kind="text", text="Charge the Monimoto tracker."),
+                )
+            )
+        fob = _num(d.get("fob_battery_pct"))
+        if fob is not None and fob <= LOW_BATTERY_PCT:
+            issues.append(
+                Issue(
+                    code="fob_battery_low",
+                    severity=Severity.SOON,
+                    title=f"{name}: key fob battery low",
+                    detail=f"{round(fob)}% left",
+                    fix=Fix(kind="text", text="Replace the Monimoto key fob battery."),
+                )
+            )
+        last = _num(d.get("last_report_at"))
+        if last is not None and now - last > SILENT_AFTER_S:
+            days = int((now - last) // 86400)
+            issues.append(
+                Issue(
+                    code="tracker_silent",
+                    severity=Severity.SOON,
+                    title=f"{name}: no tracker report for {days} days",
+                    detail="It may be out of battery or out of mobile coverage.",
+                )
+            )
+    return issues
 
 
 def _client_from_env() -> MonimotoClient | None:
@@ -249,7 +339,10 @@ def _login(email: str) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "login":
-        sys.exit(_login(sys.argv[2]))
+    match sys.argv[1:]:
+        case ["login", email]:
+            sys.exit(_login(email))
+        case _:
+            pass
     print(__doc__, file=sys.stderr)
     sys.exit(2)
