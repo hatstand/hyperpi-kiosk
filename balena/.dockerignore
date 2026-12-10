@@ -1,0 +1,7 @@
+# Not needed in the balena build context (multi-service, applies to all services).
+overlay/
+boot/
+*.img
+make-image.sh
+build.sh
+README.md

@@ -57,7 +57,10 @@ struct Point {
 }
 
 fn parse_args() -> Result<Config> {
-    let mut cfg = Config { raw_max: SCREEN, ..Default::default() };
+    let mut cfg = Config {
+        raw_max: SCREEN,
+        ..Default::default()
+    };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -161,7 +164,10 @@ impl Touchscreen {
             match new {
                 Some(p) => {
                     if old.is_none() {
-                        events.push(abs(AbsoluteAxisCode::ABS_MT_TRACKING_ID, self.next_tracking_id));
+                        events.push(abs(
+                            AbsoluteAxisCode::ABS_MT_TRACKING_ID,
+                            self.next_tracking_id,
+                        ));
                         self.next_tracking_id = (self.next_tracking_id + 1) & 0xffff;
                     }
                     events.push(abs(AbsoluteAxisCode::ABS_MT_POSITION_X, p.x));
@@ -215,7 +221,11 @@ fn main() -> Result<()> {
     let mut ts = if cfg.raw {
         None
     } else {
-        Some(Touchscreen { dev: build_device()?, slots: [None; MAX_POINTS], next_tracking_id: 0 })
+        Some(Touchscreen {
+            dev: build_device()?,
+            slots: [None; MAX_POINTS],
+            next_tracking_id: 0,
+        })
     };
     eprintln!("hyperpixel2r-touch: running ({cfg:?})");
 
