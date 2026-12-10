@@ -36,6 +36,18 @@ def test_monimoto_rejects_bad_input() -> None:
         monimoto.MonimotoAuth("u:p", transport=refuse).request_code("x@example.com")
 
 
+def test_monimoto_error_shows_server_message_only() -> None:
+    def handle(_r: httpx.Request) -> httpx.Response:
+        return httpx.Response(417, json={"message": "Phone number required", "uid": "secret-uid"})
+
+    with pytest.raises(monimoto.LoginError) as e:
+        monimoto.MonimotoAuth("u:p", transport=httpx.MockTransport(handle)).request_code("x@example.com")
+    assert str(e.value) == "Monimoto /auth/login returned 417: Phone number required"
+    plain = httpx.MockTransport(lambda _r: httpx.Response(417, text="<html>nope</html>"))
+    with pytest.raises(monimoto.LoginError, match=r"returned 417$"):
+        monimoto.MonimotoAuth("u:p", transport=plain).request_code("x@example.com")
+
+
 def test_wirelesstag_exchange_and_check() -> None:
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth2/access_token.aspx":

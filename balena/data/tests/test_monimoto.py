@@ -112,3 +112,17 @@ def test_health_uses_the_last_poll(api: FakeApi) -> None:
     asyncio.run(p.poll())
     codes = {i.code for i in p.health(PollRecord())}
     assert {"tracker_battery_low", "sim_deactivated"} <= codes
+
+
+def test_api_errors_carry_monimotos_message(api: FakeApi, caplog: pytest.LogCaptureFixture) -> None:
+    def refuse(method: str, url: str, headers: dict[str, str], body: object = None) -> tuple[int, object]:
+        del method, url, headers, body
+        return 417, {"message": "Expectation failed", "token": "not-this"}
+
+    del api
+    p = create()
+    monimoto._request = refuse  # ty: ignore[invalid-assignment]
+    with caplog.at_level("WARNING"), pytest.raises(monimoto.ApiError, match=r"417: Expectation failed$"):
+        asyncio.run(p.poll())
+    assert "not-this" not in caplog.text
+    assert "/auth/tokens returned 417: Expectation failed" in caplog.text
