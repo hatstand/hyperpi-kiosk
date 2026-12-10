@@ -238,12 +238,22 @@ fn main() -> Result<()> {
         } else {
             IDLE_POLL
         };
-        let fired = match int.poll_interrupt(true, Some(timeout)) {
+        // Never pass reset=true: rppal implements it by closing and re-requesting
+        // the GPIO line, and every request makes the kernel kmalloc a fresh
+        // 1024-event fifo (an order-4, 64 KiB contiguous allocation). Doing that
+        // twice a second fragments a 512 MB Pi Zero 2 W until the ioctl fails
+        // with ENOMEM and the daemon exits. Instead keep the one line request
+        // and drain queued edges ourselves; each wake re-reads the controller's
+        // current state, so stale edges carry no information.
+        let fired = match int.poll_interrupt(false, Some(timeout)) {
             Ok(event) => event.is_some(),
             // A stop signal interrupts the poll; the loop condition handles it.
             Err(_) if stop.load(Ordering::Relaxed) => break,
             Err(e) => return Err(e.into()),
         };
+        if fired {
+            while let Ok(Some(_)) = int.poll_interrupt(false, Some(Duration::ZERO)) {}
+        }
         if cfg.poll && fired {
             println!("INT edge");
         }
