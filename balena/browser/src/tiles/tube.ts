@@ -51,10 +51,15 @@
     fix: { kind: "text", text: "Check KIOSK_TFL_APP_KEY in balena device variables" },
   };
 
+  const parseLines = (v: string | undefined): string[] =>
+    (v || DEFAULT_LINES).split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+
   function mount(el: HTMLElement, ctx: KioskTileContext): KioskTileHandle {
     const { config, zone } = ctx;
-    const lines = (config["KIOSK_TUBE_LINES"] || DEFAULT_LINES)
-      .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+    const lines = parseLines(config["KIOSK_TUBE_LINES"]);
+    // Ask TfL for the page-wide lines plus this mount's, so mounts that each show a
+    // subset of KIOSK_TUBE_LINES (one line per cell) share one status request.
+    const statusLines = [...new Set([...parseLines(window.KIOSK_CONFIG?.["KIOSK_TUBE_LINES"]), ...lines])];
     const stop = (config["KIOSK_TUBE_STOP"] ?? "").trim();
     const key = (config["KIOSK_TFL_APP_KEY"] ?? "").trim();
 
@@ -108,7 +113,7 @@
 
     async function refreshStatus(): Promise<void> {
       try {
-        const data = await getJson<TflLine[]>(`/Line/${lines.map(encodeURIComponent).join(",")}/Status`);
+        const data = await getJson<TflLine[]>(`/Line/${statusLines.map(encodeURIComponent).join(",")}/Status`);
         const byId = new Map(data.map(l => [l.id, l]));
         statuses = lines.flatMap((id): LineState[] => {
           const l = byId.get(id);
