@@ -1,10 +1,11 @@
-// Tube status tile: line status for a few nearby lines, plus (optionally) the
-// next departures from one station. Self-contained: no globals besides
+// Tube tile: line status for a few nearby lines (pair, cap, hero), or next
+// departures from one or more stations (hero with data-variant="departures"). Self-contained: no globals besides
 // window.KioskTiles.tube, and its styles (www/tiles/tube.css) are scoped under .tube-tile.
 //
 // Config (from window.KIOSK_CONFIG, written from balena env vars at startup):
 //   KIOSK_TUBE_LINES  comma-separated TfL line ids, e.g. "victoria,mildmay,windrush"
-//   KIOSK_TUBE_STOP   optional StopPoint id for departures, e.g. "940GZZLUHAI"
+//   KIOSK_TUBE_STOP   comma-separated StopPoint ids for departures, in display order,
+//                     e.g. "940GZZLUHAI,940GZZLUAGL" (default Highbury & Islington)
 //   KIOSK_TFL_APP_KEY optional TfL API key (anonymous access works, with lower limits)
 (() => {
   const API = "https://api.tfl.gov.uk";
@@ -12,8 +13,8 @@
   const DEPARTURES_EVERY_MS = 30_000;
   const STALE_AFTER_MS = 5 * 60_000;
   const DEFAULT_LINES = "victoria,mildmay,windrush";   // Highbury & Islington
-  const MAX_DEPARTURE_ROWS = 2;
-  const TIMES_PER_ROW = 3;
+  const DEFAULT_STOPS = "940GZZLUHAI";                 // Highbury & Islington Underground
+  const MAX_DEPARTURE_ROWS = 4;                        // 64px rows in the tall hero (280px)
 
   // TfL statusSeverity codes -> how alarming they are.
   const GOOD = new Set([10, 18, 19]);            // Good Service, No Issues, Information
@@ -29,7 +30,7 @@
   const LEVEL_CLASS = ["good", "closed", "minor", "severe"] as const;
 
   interface LineState { id: string; name: string; level: Level; text: string }
-  interface DepartureRow { line: string; label: string; mins: number[] }
+  interface DepartureRow { line: string; station: string; label: string; mins: number[] }
 
   // Styles: www/tiles/tube.css (link it from any page that mounts the tile).
 
@@ -38,7 +39,9 @@
   const hhmm = (t: number): string => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   // Line ids come from config, so keep only safe class characters; tube.css colours known ids.
   const bar = (id: string): string => `<span class="bar l-${id.replace(/[^a-z0-9-]/g, "")}"></span>`;
-  const minsText = (ms: number[]): string => ms.map(m => m <= 0 ? "due" : m).join(", ");
+  // "Highbury & Islington Underground Station" -> "Highbury & Islington"
+  const placeName = (s: string): string =>
+    s.replace(/ \(.*\)$/, "").replace(/ (Underground|Rail|DLR|Overground|Elizabeth line)? ?Station$/, "").trim();
 
   // ctx: { config, zone } where zone is "hero" | "pair" | "cap" (default hero).
   // One health source for every mount of the tile; source() returns the same reporter
@@ -60,10 +63,13 @@
     // Ask TfL for the page-wide lines plus this mount's, so mounts that each show a
     // subset of KIOSK_TUBE_LINES (one line per cell) share one status request.
     const statusLines = [...new Set([...parseLines(window.KIOSK_CONFIG?.["KIOSK_TUBE_LINES"]), ...lines])];
-    const stop = (config["KIOSK_TUBE_STOP"] ?? "").trim();
+    const departuresView = zone === "hero" && el.dataset["variant"] === "departures";
+    const stops = [...new Set((config["KIOSK_TUBE_STOP"] || DEFAULT_STOPS)
+      .split(",").map(x => x.trim()).filter(Boolean))];
     const key = (config["KIOSK_TFL_APP_KEY"] ?? "").trim();
 
     el.classList.add("tube-tile", "z-" + zone);
+    if (departuresView) el.classList.add("v-departures");
 
     let statuses: LineState[] | null = null;
     let departures: DepartureRow[] | null = null;
@@ -74,40 +80,42 @@
 
     // Mounts of the tile share fetches (the same path within SHARE_MS reuses one
     // request), so TfL sees one call per poll and health counts one result per poll.
-    function getJson<T>(path: string): Promise<T> {
+    // report=false leaves health to the caller (departures report once per poll, not per stop).
+    function getJson<T>(path: string, report = true): Promise<T> {
       const now = Date.now();
       const hit = shared.get(path);
       if (hit && now - hit.at < SHARE_MS) return hit.promise as Promise<T>;
-      const promise = fetchJson<T>(path);
+      const promise = fetchJson<T>(path, report);
       shared.set(path, { at: now, promise });
       return promise;
     }
 
     // Every TfL fetch reports to the warnings page (if health.js is loaded). Reasons
     // are short and never include the URL, which can carry the app key.
-    async function fetchJson<T>(path: string): Promise<T> {
+    async function fetchJson<T>(path: string, report: boolean): Promise<T> {
+      const h = report ? health : undefined;
       const url = API + path + (key ? (path.includes("?") ? "&" : "?") + "app_key=" + encodeURIComponent(key) : "");
       let r: Response;
       try {
         r = await fetch(url, { cache: "no-store" });
       } catch (e) {
-        health?.failed("network error");
-        throw e;
+        h?.failed("network error");
+        throw new Error("network error", { cause: e });
       }
       if (!r.ok) {
-        health?.failed(`HTTP ${r.status}`);
+        h?.failed(`HTTP ${r.status}`);
         if (key && (r.status === 401 || r.status === 403)) health?.issues([KEY_REJECTED]);
-        throw new Error(`TfL ${r.status}`);
+        throw new Error(`HTTP ${r.status}`);
       }
       let data: T;
       try {
         data = (await r.json()) as T;
       } catch (e) {
-        health?.failed("bad response");
-        throw e;
+        h?.failed("bad response");
+        throw new Error("bad response", { cause: e });
       }
-      health?.ok();
-      health?.issues([]);
+      h?.ok();
+      if (key) health?.issues([]);
       return data;
     }
 
@@ -137,28 +145,43 @@
     }
 
     async function refreshDepartures(): Promise<void> {
-      if (!stop || zone !== "hero") return;
-      try {
-        const data = await getJson<TflArrival[]>(`/StopPoint/${encodeURIComponent(stop)}/Arrivals`);
-        // Group by line + direction ("Southbound - Platform 3" -> "Southbound").
-        const groups = new Map<string, { line: string; label: string; secs: number[] }>();
-        for (const a of data) {
-          if (!lines.includes(a.lineId)) continue;
-          const dir = (a.platformName ?? "").split(" - ")[0]?.trim() ?? "";
-          const label = /bound$/i.test(dir) ? dir
-            : (a.destinationName || a.towards || dir || "").replace(/ (Underground|Rail|DLR) Station$/, "");
-          const k = a.lineId + "|" + label;
-          let g = groups.get(k);
-          if (!g) { g = { line: a.lineId, label, secs: [] }; groups.set(k, g); }
-          g.secs.push(a.timeToStation);
-        }
-        departures = [...groups.values()]
-          .map(g => ({ line: g.line, label: g.label,
-            mins: g.secs.sort((x, y) => x - y).slice(0, TIMES_PER_ROW).map(s => Math.floor(s / 60)) }))
-          .sort((x, y) => lines.indexOf(x.line) - lines.indexOf(y.line) || (x.mins[0] ?? 0) - (y.mins[0] ?? 0));
-      } catch (e) {
-        console.warn("tube departures failed", e);   // keep the previous list
+      if (!departuresView) return;
+      const results = await Promise.allSettled(stops.map(id =>
+        getJson<TflArrival[]>(`/StopPoint/${encodeURIComponent(id)}/Arrivals`, false)));
+      // One health result per poll: ok only if every stop answered.
+      const failed = results.find(r => r.status === "rejected");
+      if (failed) {
+        const why = failed.reason instanceof Error ? failed.reason.message : "fetch failed";
+        console.warn("tube departures failed", why);
+        health?.failed(why);
+      } else {
+        health?.ok();
       }
+      if (results.every(r => r.status === "rejected")) {   // keep the previous list
+        error = "No data";
+        render();
+        return;
+      }
+      error = "";
+      // One row per station + line + direction ("Southbound - Platform 3" -> "Southbound").
+      const rows: (DepartureRow & { order: number; secs: number[] })[] = [];
+      results.forEach((r, stopIndex) => {
+        if (r.status !== "fulfilled") return;
+        for (const a of r.value) {
+          const dir = (a.platformName ?? "").split(" - ")[0]?.trim() ?? "";
+          const label = /bound$/i.test(dir) ? dir : placeName(a.destinationName || a.towards || dir || "");
+          const station = placeName(a.stationName ?? "");
+          let row = rows.find(x => x.order === stopIndex && x.line === a.lineId && x.label === label);
+          if (!row) { row = { order: stopIndex, line: a.lineId, station, label, mins: [], secs: [] }; rows.push(row); }
+          row.secs.push(a.timeToStation);
+        }
+      });
+      departures = rows
+        .map(r => ({ ...r, mins: r.secs.sort((x, y) => x - y).slice(0, 2).map(t => Math.floor(t / 60)) }))
+        .sort((x, y) => x.order - y.order || x.line.localeCompare(y.line) || x.label.localeCompare(y.label))
+        .slice(0, MAX_DEPARTURE_ROWS)
+        .map(({ line, station, label, mins }) => ({ line, station, label, mins }));
+      lastOk = Date.now();
       render();
     }
 
@@ -202,20 +225,31 @@
         ? `<div class="note stale">stale since ${hhmm(lastOk)}</div>` : "";
     }
 
+    // Departures: one row per station + line + direction, read from a metre away:
+    // direction over station on the left, next train big on the right.
+    function departuresHtml(): string {
+      if (!departures) return `<div class="msg">${error ? "No data" : "…"}</div>`;
+      if (!departures.length) return `<div class="msg">No trains due</div>`;
+      return departures.map(d => {
+        const [next, then] = d.mins;
+        const big = next === undefined ? "" : next <= 0 ? `<span class="due">due</span>` : `${next}<small> min</small>`;
+        return `<div class="drow">${bar(d.line)}
+          <div class="where"><div class="dir">${esc(d.label)}</div><div class="stn">${esc(d.station)}</div></div>
+          <div class="when"><div class="next">${big}</div>${then === undefined ? "" : `<div class="then">then ${then <= 0 ? "due" : then}</div>`}</div>
+        </div>`;
+      }).join("") + staleNote();
+    }
+
     function html(): string {
+      if (departuresView) return departuresHtml();
       if (zone === "pair") return summary();
       if (zone === "cap") return summary();
-      // hero: 160px tall = 6 rows of 26px. Status rows first, departures fill the rest.
+      // hero: one row per line with its status.
       if (!statuses) return `<div class="note">${error ? "TfL unavailable: " + esc(error) : "loading…"}</div>`;
-      const rows = statuses.slice(0, 6).map(s => `<div class="row">${bar(s.id)}
+      const rows = statuses.slice(0, 5).map(s => `<div class="row">${bar(s.id)}
           <span class="name">${esc(s.name)}</span>
           <span class="st ${LEVEL_CLASS[s.level]}">${esc(s.text)}</span></div>`);
-      const room = 6 - rows.length - (staleNote() ? 1 : 0);
-      const deps = (departures || []).slice(0, Math.min(MAX_DEPARTURE_ROWS, Math.max(0, room)));
-      const depRows = deps.map(d => `<div class="row dep">${bar(d.line)}
-          <span class="name">${esc(d.label)}</span>
-          <span class="times">${minsText(d.mins)}<small> min</small></span></div>`);
-      return rows.join("") + (depRows.length ? `<div class="sep"></div>` + depRows.join("") : "") + staleNote();
+      return rows.join("") + staleNote();
     }
 
     function render(): void {
@@ -227,10 +261,10 @@
     }
 
     render();
-    void refreshStatus();
+    if (!departuresView) void refreshStatus();
     void refreshDepartures();
     const timers = [
-      setInterval(() => void refreshStatus(), STATUS_EVERY_MS),
+      ...(departuresView ? [] : [setInterval(() => void refreshStatus(), STATUS_EVERY_MS)]),
       setInterval(() => void refreshDepartures(), DEPARTURES_EVERY_MS),
       setInterval(render, 30_000),      // ages the stale note; no-op when nothing changed
     ];
