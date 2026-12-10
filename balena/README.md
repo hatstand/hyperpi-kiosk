@@ -88,6 +88,11 @@ the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in
 A provider with missing settings is skipped. State that must survive restarts, such as
 rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
 
+To log in to a provider's service and store its credentials in balena, run the
+credential CLI on your own computer, for example
+`uv run --project tools/creds kiosk-creds login porsche`, and
+`kiosk-creds status` to see what's set. See [`tools/creds/README.md`](../tools/creds/README.md).
+
 ## Build a flashable image
 
 ```sh

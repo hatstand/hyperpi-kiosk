@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import pytest
+from typer.testing import CliRunner
+
+from kiosk_creds import cli, monimoto, porsche
+from kiosk_creds.balena import Balena
+
+from .fake_balena import FakeBalena
+
+SECRET = "AIzaSy-very-secret"
+
+runner = CliRunner()
+
+
+@pytest.fixture
+def fake(monkeypatch: pytest.MonkeyPatch) -> FakeBalena:
+    fake = FakeBalena()
+    monkeypatch.setattr(cli, "_connect", lambda: Balena("tok", transport=fake.transport()))
+    return fake
+
+
+def test_google_places_sets_browser_service_var_without_echo(fake: FakeBalena) -> None:
+    result = runner.invoke(cli.app, ["login", "google-places", "--device", "kiosk"], input=f"{SECRET}\n")
+    assert result.exit_code == 0, result.output
+    assert SECRET not in result.output
+    assert "set KIOSK_EV_GOOGLE_KEY on service browser: (hidden)" in result.output
+    assert fake.vars["device_service_environment_variable"] == [
+        {"id": 100, "service_install": 41, "name": "KIOSK_EV_GOOGLE_KEY", "value": SECRET}
+    ]
+
+
+def test_interactive_target_choice_defaults_to_fleet(fake: FakeBalena) -> None:
+    result = runner.invoke(cli.app, ["login", "google-places"], input=f"\n{SECRET}\n")
+    assert result.exit_code == 0, result.output
+    assert "0. every device in the fleet" in result.output
+    assert "1. kiosk (abcdef1)" in result.output
+    assert fake.vars["service_environment_variable"][0]["service"] == 31
+
+
+def test_dry_run_changes_nothing(fake: FakeBalena) -> None:
+    args = ["login", "google-places", "--all-devices", "--dry-run"]
+    result = runner.invoke(cli.app, args, input=f"{SECRET}\n")
+    assert result.exit_code == 0, result.output
+    assert "would set KIOSK_EV_GOOGLE_KEY" in result.output
+    assert all(not rows for rows in fake.vars.values())
+
+
+def test_device_and_all_devices_conflict(fake: FakeBalena) -> None:
+    result = runner.invoke(cli.app, ["login", "google-places", "-d", "kiosk", "--all-devices"])
+    assert result.exit_code == 1
+    assert "not both" in result.output
+    assert not fake.requests
+
+
+def test_porsche_sets_token_and_issued_at(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
+    token = '{"access_token":"at-secret","refresh_token":"rt-secret"}'
+    cars = [porsche.Car("VIN1", "Taycan", electric=True), porsche.Car("VIN2", "Taycan 4S", electric=True)]
+
+    def fake_login(email: str, password: str, _ask: object) -> porsche.PorscheLogin:
+        assert (email, password) == ("me@example.com", "pw")
+        return porsche.PorscheLogin(token, cars)
+
+    monkeypatch.setattr(porsche, "login", fake_login)
+    result = runner.invoke(cli.app, ["login", "porsche", "-d", "kiosk"], input="me@example.com\npw\nVIN2\n")
+    assert result.exit_code == 0, result.output
+    assert "secret" not in result.output
+    stored = {r["name"]: r["value"] for r in fake.vars["device_service_environment_variable"]}
+    assert stored["PORSCHE_TOKEN"] == token
+    assert stored["PORSCHE_VIN"] == "VIN2"
+    assert str(stored["PORSCHE_TOKEN_ISSUED_AT"]).endswith("Z")
+
+
+def test_monimoto_reuses_app_credentials(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake.add("service_environment_variable", 30, "MONIMOTO_APP_BASIC_AUTH", "u:p")
+    seen: list[str] = []
+
+    class FakeAuth:
+        def __init__(self, basic: str) -> None:
+            seen.append(basic)
+
+        def request_code(self, email: str) -> monimoto.Challenge:
+            assert email == "me@example.com"
+            return monimoto.Challenge(1, "c")
+
+        def confirm(self, _challenge: monimoto.Challenge, code: str) -> str:
+            assert code == "123456"
+            return "refresh-secret"
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(monimoto, "MonimotoAuth", FakeAuth)
+    result = runner.invoke(cli.app, ["login", "monimoto", "-d", "kiosk"], input="me@example.com\n123456\n")
+    assert result.exit_code == 0, result.output
+    assert seen == ["u:p"]
+    assert "refresh-secret" not in result.output
+    stored = {r["name"]: r["value"] for r in fake.vars["device_service_environment_variable"]}
+    assert stored["MONIMOTO_REFRESH_TOKEN"] == "refresh-secret"
+    assert "MONIMOTO_APP_BASIC_AUTH" not in stored  # reused, not copied to the device
+
+
+def test_status_shows_where_not_what(fake: FakeBalena, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli.out, "width", 200)
+    fake.add("service_environment_variable", 30, "PORSCHE_TOKEN", "s3cret-value")
+    fake.add("device_service_environment_variable", 40, "KIOSK_EV_GOOGLE_KEY", "s3cret-key")
+    result = runner.invoke(cli.app, ["status", "--device", "kiosk"])
+    assert result.exit_code == 0, result.output
+    assert "s3cret" not in result.output
+    lines = {line.split("│")[1].strip(): line for line in result.output.splitlines() if line.count("│") > 2}
+    assert "fleet service:data" in lines["PORSCHE_TOKEN"]
+    assert "not set" in lines["WIRELESSTAG_TOKEN"]
+    assert "kiosk-creds login wirelesstag" in lines["WIRELESSTAG_TOKEN"]
+    assert "device service:data" in lines["KIOSK_EV_GOOGLE_KEY"]
+    assert "which doesn't read it" in lines["KIOSK_EV_GOOGLE_KEY"]
