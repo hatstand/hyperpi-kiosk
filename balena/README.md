@@ -136,6 +136,42 @@ credential CLI on your own computer, for example
 `uv run --project tools/creds kiosk-creds login porsche`, and
 `kiosk-creds status` to see what's set. See [`tools/creds/README.md`](../tools/creds/README.md).
 
+### Health (`/health`)
+
+`/health` reports every provider's health for the kiosk's warnings page:
+
+```json
+{"checked_at": "…", "sources": [{"source": "porsche", "label": "Porsche Taycan",
+  "state": "needs_you", "last_ok_at": "…", "last_attempt_at": "…", "next_poll_at": "…",
+  "stale_after_s": 2700, "auth": {"issued_at": "…"},
+  "issues": [{"code": "login_needed", "severity": "needs_you", "title": "Porsche login expired",
+              "since": "…", "fix": {"kind": "cli", "service": "porsche"}}]}]}
+```
+
+`state` is `ok`, `starting`, `soon` (degraded) or `needs_you` (broken until someone acts).
+Every provider gets the common checks in `data/health.py`: the latest `ProviderError`
+(`login_needed` becomes needs-you with a `kiosk-creds login <creds_service>` fix), two or
+more failed polls in a row, and data older than `stale_after` (three intervals by default).
+A provider adds its own checks, such as a budget running low, by overriding
+`Provider.health()`. Only observed facts are reported: no service says when its refresh
+token expires, so a dead token appears as `login_needed` on the first refresh that fails.
+`auth.issued_at` comes from the `*_ISSUED_AT` variable that the credentials CLI sets when it logs in (the provider's `issued_at_var`).
+The response is built from pydantic models in `data/health.py` (fields that are null are
+left out); `browser/src/types/health.d.ts` mirrors them, so change both together.
+
+The server runs everything (pollers, bookkeeping, HTTP) on one asyncio event loop, so no
+state is shared between threads and nothing needs a lock.
+
+Lint, typecheck and test (CI runs the same):
+
+```sh
+cd balena/data
+uv sync                       # locked runtime deps + dev tools (pyproject.toml, uv.lock)
+uv run ruff format --check && uv run ruff check
+uv run ty check && uv run pytest
+uv add <package>==<version>   # a new provider dependency; the image installs uv.lock
+```
+
 ### Porsche (Taycan battery)
 
 `data/providers/porsche.py` serves `/porsche`: battery %, range, charging state, power

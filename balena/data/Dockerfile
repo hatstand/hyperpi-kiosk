@@ -1,10 +1,13 @@
 FROM debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt /app/requirements.txt
-RUN python3 -m venv /app/venv && /app/venv/bin/pip install --no-cache-dir -r /app/requirements.txt
-COPY server.py /app/server.py
-COPY providers/ /app/providers/
+# uv installs the locked dependencies (uv.lock) into /app/.venv with Debian's Python.
+COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /usr/local/bin/uv
+ENV UV_PYTHON_DOWNLOADS=never UV_PYTHON=python3 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_CACHE=1
 WORKDIR /app
+COPY pyproject.toml uv.lock /app/
+RUN uv sync --locked --no-dev
+COPY server.py health.py /app/
+COPY providers/ /app/providers/
 ENV PYTHONUNBUFFERED=1
-CMD ["/app/venv/bin/python", "/app/server.py"]
+CMD ["/app/.venv/bin/python", "/app/server.py"]

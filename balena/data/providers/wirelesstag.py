@@ -30,7 +30,7 @@ import json
 import os
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, override
 
 from . import Provider, ProviderError
 
@@ -41,14 +41,14 @@ TIMEOUT = 20
 FILETIME_UNIX_EPOCH = 116_444_736_000_000_000
 
 
-def filetime_to_iso(ticks: Any) -> str | None:
+def filetime_to_iso(ticks: object) -> str | None:
     if not isinstance(ticks, (int, float)) or ticks <= FILETIME_UNIX_EPOCH:
         return None
     seconds = (ticks - FILETIME_UNIX_EPOCH) / 10_000_000
     return dt.datetime.fromtimestamp(seconds, dt.UTC).isoformat(timespec="seconds")
 
 
-def _number(v: Any) -> float | None:
+def _number(v: object) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
@@ -61,7 +61,7 @@ def parse_tag(raw: dict[str, Any]) -> dict[str, Any]:
         "name": str(raw.get("name") or "").strip(),
         "uuid": raw.get("uuid"),
         "temp_c": round(temp, 1) if temp is not None else None,
-        "humidity": round(cap) if cap and cap > 0 else None,
+        "humidity": round(cap) if cap is not None and cap > 0 else None,
         "battery": round(battery * 100) if battery is not None else None,
         "updated_at": filetime_to_iso(raw.get("lastComm")),
         "alive": bool(raw.get("alive", True)),
@@ -78,6 +78,9 @@ def select_tags(tags: list[dict[str, Any]], wanted: list[str]) -> list[dict[str,
 
 class WirelessTag(Provider):
     name = "wirelesstag"
+    label = "Wireless Tag"
+    creds_service = "wirelesstag"
+    issued_at_var = "WIRELESSTAG_TOKEN_ISSUED_AT"
     interval = 300  # tags themselves report every 10 minutes by default
 
     def __init__(self, token: str, host: str, wanted: list[str]) -> None:
@@ -85,8 +88,8 @@ class WirelessTag(Provider):
         self.host = host.rstrip("/")
         self.wanted = wanted
 
-    def _get_tag_list(self) -> list[dict[str, Any]]:
-        req = urllib.request.Request(
+    def _get_tag_list(self) -> list[object]:
+        req = urllib.request.Request(  # noqa: S310 - https host from config
             f"{self.host}/ethClient.asmx/GetTagList",
             data=b"{}",
             method="POST",
@@ -96,7 +99,7 @@ class WirelessTag(Provider):
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 - host is an https URL from config
                 body = json.load(resp)
         except urllib.error.HTTPError as e:
             # A bad or revoked token comes back as 401, or as a 500 whose
@@ -111,9 +114,10 @@ class WirelessTag(Provider):
             raise
         tags = body.get("d") if isinstance(body, dict) else None
         if not isinstance(tags, list):
-            raise ValueError("unexpected GetTagList response")
-        return tags
+            raise TypeError("unexpected GetTagList response")
+        return list(tags)
 
+    @override
     async def poll(self) -> dict[str, Any]:
         raw = await asyncio.to_thread(self._get_tag_list)
         tags = [parse_tag(t) for t in raw if isinstance(t, dict)]
