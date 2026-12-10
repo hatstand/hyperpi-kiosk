@@ -1,0 +1,208 @@
+/*
+ * Tube tile (src/tiles/tube.ts). Any page that mounts the tile links this.
+ * Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
+ */
+.tube-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.tube-tile .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 26px;
+}
+
+/* Line colour bar; .l-<line id> picks the colour, unknown lines stay muted. */
+.tube-tile .bar {
+  flex: none;
+  width: 4px;
+  height: 14px;
+  background: var(--muted);
+}
+
+.tube-tile .bar.l-bakerloo {
+  background: var(--line-bakerloo);
+}
+
+.tube-tile .bar.l-central {
+  background: var(--line-central);
+}
+
+.tube-tile .bar.l-circle {
+  background: var(--line-circle);
+}
+
+.tube-tile .bar.l-district {
+  background: var(--line-district);
+}
+
+.tube-tile .bar.l-hammersmith-city {
+  background: var(--line-hammersmith-city);
+}
+
+.tube-tile .bar.l-jubilee {
+  background: var(--line-jubilee);
+}
+
+.tube-tile .bar.l-metropolitan {
+  background: var(--line-metropolitan);
+}
+
+.tube-tile .bar.l-northern {
+  background: var(--line-northern);
+}
+
+.tube-tile .bar.l-piccadilly {
+  background: var(--line-piccadilly);
+}
+
+.tube-tile .bar.l-victoria {
+  background: var(--line-victoria);
+}
+
+.tube-tile .bar.l-waterloo-city {
+  background: var(--line-waterloo-city);
+}
+
+.tube-tile .bar.l-elizabeth {
+  background: var(--line-elizabeth);
+}
+
+.tube-tile .bar.l-dlr {
+  background: var(--line-dlr);
+}
+
+.tube-tile .bar.l-liberty {
+  background: var(--line-liberty);
+}
+
+.tube-tile .bar.l-lioness {
+  background: var(--line-lioness);
+}
+
+.tube-tile .bar.l-mildmay {
+  background: var(--line-mildmay);
+}
+
+.tube-tile .bar.l-suffragette {
+  background: var(--line-suffragette);
+}
+
+.tube-tile .bar.l-weaver {
+  background: var(--line-weaver);
+}
+
+.tube-tile .bar.l-windrush {
+  background: var(--line-windrush);
+}
+
+.tube-tile .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.tube-tile .st {
+  font-size: 14px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.tube-tile .good {
+  color: var(--ok);
+}
+
+.tube-tile .closed {
+  color: var(--muted);
+}
+
+.tube-tile .minor,
+.tube-tile .severe {
+  color: var(--warn);
+}
+
+.tube-tile .dep .name {
+  font-weight: normal;
+  color: var(--secondary);
+}
+
+.tube-tile .times {
+  font-size: 18px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.tube-tile .times small {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.tube-tile .sep {
+  margin: 3px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.tube-tile .note {
+  font-size: var(--small-size);
+  color: var(--muted);
+}
+
+.tube-tile .stale {
+  color: var(--warn);
+}
+
+/* Pair and cap: label row (bar + line name) over one status. */
+.tube-tile .lbl {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow: hidden;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tube-tile .val {
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.tube-tile.z-hero {
+  width: var(--hero-width);
+  height: var(--hero-height);
+}
+
+.tube-tile.z-pair {
+  width: var(--pair-width);
+  height: var(--pair-height);
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.tube-tile.z-cap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: var(--cap-height);
+}
+
+.tube-tile.z-cap .val {
+  margin-top: 4px;
+}
