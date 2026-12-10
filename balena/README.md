@@ -19,9 +19,9 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 | `browser/` | Debian trixie `cog` + Mesa; entrypoint mounts devtmpfs, runs udevd, waits for the touch device |
 | `browser/www/index.html` | Default page: clock and next 153 buses both ways (TfL API), falling back to the next stop while Ellington St is closed. Stops are set in `DIRECTIONS` in `browser/src/index.ts` |
 | `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
-| `browser/www/tube.html` | Preview of the tube tile in all three zones |
+| `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `browser/src/tiles/weather.ts` | Weather tile (Open-Meteo, no key): `cap` strip on the bus page, `hero` on `weather.html` |
-| `browser/www/weather.html` | Weather page: the tile's tall `hero` (now, 5 hourly cells, rain note) |
+| `browser/www/weather.html` | Weather page: the tile's tall `hero` (now, 5 hourly cells, rain note) (`src/weather.ts`) |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
