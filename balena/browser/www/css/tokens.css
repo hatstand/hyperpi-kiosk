@@ -43,6 +43,7 @@
 
   /* Type */
   --font: "DejaVu Sans", sans-serif;
+  --font-mono: "DejaVu Sans Mono", monospace; /* commands to type, e.g. on the warnings page */
   --title-size: 13px;
   --small-size: 12px;
 

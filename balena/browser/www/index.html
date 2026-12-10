@@ -6,7 +6,12 @@
 <title>Kiosk</title>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/screen.css">
+<link rel="stylesheet" href="tiles/warnings.css">
 <link rel="stylesheet" href="index.css">
+<!-- Written from KIOSK_* env vars by entrypoint.sh; absent when opened from a checkout. -->
+<script src="config.js"></script>
+<script src="health.js"></script>
+<script src="tiles/warnings.js"></script>
 </head>
 <body>
 <div id="face">
@@ -15,6 +20,7 @@
   <div id="dirs"></div>
 </div>
 <div id="status"></div>
+<div id="warnings" hidden></div>
 
 <script src="index.js"></script>
 </body>

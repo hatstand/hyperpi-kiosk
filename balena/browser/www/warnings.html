@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=480, height=480, user-scalable=no">
+<title>Warnings</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/screen.css">
+<link rel="stylesheet" href="warnings.css">
+<!-- Written from KIOSK_* env vars by entrypoint.sh; absent when opened from a checkout. -->
+<script src="config.js"></script>
+<script src="health.js"></script>
+</head>
+<body>
+<header id="cap">
+  <div class="cap-title">WARNINGS</div>
+  <div id="counts"></div>
+</header>
+<main id="list"></main>
+<section id="detail" hidden>
+  <div class="head">
+    <span id="detail-title"></span>
+    <button id="detail-close" type="button" aria-label="Close">×</button>
+  </div>
+  <p id="detail-text"></p>
+  <p id="detail-facts"></p>
+  <div id="detail-fix"></div>
+</section>
+<div id="empty" hidden>All sources OK</div>
+<footer id="caption"></footer>
+<a id="back" href="index.html">‹ Home</a>
+<script src="warnings.js"></script>
+</body>
+</html>
