@@ -14,7 +14,13 @@
 //
 // Location: KIOSK_WEATHER_LAT / KIOSK_WEATHER_LON / KIOSK_WEATHER_PLACE
 // (balena env vars, passed through config.js). Defaults to central London.
-interface WeatherSettings { lat: number; lon: number; place: string }
+interface WeatherSettings {
+  lat: number;
+  lon: number;
+  place: string;
+  /** Why KIOSK_WEATHER_LAT/LON were ignored, or null if they're fine or unset. */
+  problem: string | null;
+}
 
 interface KioskTileRegistry {
   weather?: KioskTile & { settings(cfg?: KioskConfig): WeatherSettings };
@@ -35,17 +41,19 @@ interface KioskTileRegistry {
   const RAINY_POP = 50;       // % chance that counts as "rain" for the note
   const NOTE_LOOKAHEAD = 12;  // hours the rain note looks ahead
 
-  const DEFAULTS: WeatherSettings = { lat: 51.5074, lon: -0.1278, place: "London" };
+  const DEFAULTS = { lat: 51.5074, lon: -0.1278, place: "London" } as const;
 
   function settings(cfg: KioskConfig = window.KIOSK_CONFIG ?? {}): WeatherSettings {
     const rawLat = cfg["KIOSK_WEATHER_LAT"], rawLon = cfg["KIOSK_WEATHER_LON"];
     const lat = parseFloat(rawLat ?? ""), lon = parseFloat(rawLon ?? "");
     const ok = Number.isFinite(lat) && Number.isFinite(lon)
       && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-    if (!ok && (rawLat || rawLon)) {
-      console.warn("weather: bad KIOSK_WEATHER_LAT/LON, using London", rawLat, rawLon);
-    }
+    const problem = !ok && (rawLat || rawLon)
+      ? `KIOSK_WEATHER_LAT/LON (${rawLat ?? "unset"}, ${rawLon ?? "unset"}) aren't a valid latitude and longitude`
+      : null;
+    if (problem) console.warn(`weather: ${problem}; using London`);
     return {
+      problem,
       lat: ok ? lat : DEFAULTS.lat,
       lon: ok ? lon : DEFAULTS.lon,
       place: cfg["KIOSK_WEATHER_PLACE"] || (ok ? "" : DEFAULTS.place),
@@ -186,6 +194,20 @@ interface KioskTileRegistry {
     },
   };
 
+  // One reporter for the weather source, shared by every mounted zone.
+  let reporter: KioskHealthReporter | undefined;
+  function health(c: WeatherSettings): KioskHealthReporter | undefined {
+    if (!reporter) {
+      reporter = window.KioskHealth?.source({ source: "weather", label: "Weather", staleAfterMs: 3 * REFRESH_MS });
+      reporter?.issues(c.problem ? [{
+        code: "bad_location", severity: "needs_you", title: "Weather location is invalid",
+        detail: `${c.problem}, so the tile shows central London.`,
+        fix: { kind: "text", text: "Set KIOSK_WEATHER_LAT and KIOSK_WEATHER_LON in balena to decimal degrees, e.g. 51.54 and -0.10." },
+      }] : []);
+    }
+    return reporter;
+  }
+
   function mount(el: HTMLElement, ctx: KioskTileContext): KioskTileHandle {
     el.classList.add("weather-tile", "z-" + ctx.zone);
     const render = ZONES[ctx.zone];
@@ -208,8 +230,10 @@ interface KioskTileRegistry {
       try {
         data = await fetchWeather(c);
         lastOk = Date.now();
+        health(c)?.ok();
       } catch (e) {
         console.warn("weather fetch failed", e);   // keep showing the last good data
+        health(c)?.failed(e instanceof Error && /^open-meteo \d+$/.test(e.message) ? e.message : "Open-Meteo unreachable");
       }
       draw();
     }
