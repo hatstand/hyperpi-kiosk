@@ -50,7 +50,29 @@ cd balena/browser
 npm ci
 npm run build       # typecheck and write www/**/*.js, then open www/*.html locally
 npm run watch       # rebuild on save
+npm run lint:css    # Stylelint + Prettier check on www/**/*.css
+npm run fix:css     # fix property order and formatting
 ```
+
+## Page styles: linted CSS files
+
+All styling is plain `.css` under `browser/www/`, linked from each page with
+`<link rel="stylesheet">`. No `<style>` blocks, `style=""` attributes or stylesheets
+built in TypeScript (`check-sources.sh` rejects them); setting one computed value
+such as `el.style.left` from code is fine.
+
+- `www/css/tokens.css`: design tokens (colours, type sizes, cell style, zone sizes).
+  It is the only file allowed hex colours; everything else uses `var(--name)`.
+- `www/css/screen.css`: the 480x480 round-screen base and `#face`.
+- `www/tiles/<name>.css`: a tile's styles, next to its compiled `tiles/<name>.js`,
+  scoped under `.<name>-tile` with `.z-hero`, `.z-pair` and `.z-cap` per zone.
+- `www/<page>.css`: page-only styles, next to `<page>.html`.
+
+Pages link, in order: `css/tokens.css`, `css/screen.css`, each mounted tile's CSS,
+then the page's own. Stylelint (`stylelint-config-standard` plus recess property
+order) also bans what the Pi Zero 2 can't draw cheaply: transitions, animations,
+shadows, blur, gradients, `@keyframes`, `@import` and web fonts. Prettier formats.
+Both run in CI.
 
 ## Set up a fleet
 
