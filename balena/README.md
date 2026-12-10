@@ -112,7 +112,7 @@ Create a `raspberrypi0-2w-64` fleet and set these fleet configuration variables.
 
 | Variable | Value |
 |---|---|
-| `BALENA_HOST_CONFIG_dtoverlay` | `"vc4-kms-v3d,cma-64","vc4-kms-dpi-hyperpixel2r-ordered"` |
+| `BALENA_HOST_CONFIG_dtoverlay` | `"vc4-kms-v3d,cma-96","vc4-kms-dpi-hyperpixel2r-ordered"` |
 | `BALENA_HOST_CONFIG_dtparam` | `"i2c_arm=off","spi=off","audio=on"` |
 | `BALENA_HOST_CONFIG_disable_fw_kms_setup` | `1` |
 | `BALENA_HOST_CONFIG_gpu_mem` | `16` |
