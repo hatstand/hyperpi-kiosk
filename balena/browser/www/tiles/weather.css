@@ -1,0 +1,169 @@
+/*
+ * Weather tile (src/tiles/weather.ts). Any page that mounts the tile links this.
+ * hero: the tall Weather-page hero (368px wide, hero + pair rows).
+ * cap: an inline glance that sits beside the page's own clock.
+ * pair: the shared cell style.
+ */
+.weather-tile {
+  box-sizing: border-box;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.weather-tile .muted {
+  color: var(--muted);
+}
+
+.weather-tile .dim {
+  opacity: 0.5;
+}
+
+.weather-tile .temp {
+  font-weight: bold;
+}
+
+/* Hero: icon + temperature, condition line, five hourly cells, note. */
+.weather-tile.z-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--hero-width);
+}
+
+.weather-tile.z-hero .now {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.weather-tile.z-hero .icon {
+  color: var(--secondary);
+}
+
+.weather-tile.z-hero .temp {
+  font-size: 80px;
+  line-height: 1;
+}
+
+.weather-tile.z-hero .line {
+  height: 19px;
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--secondary);
+}
+
+.weather-tile.z-hero .line.muted {
+  color: var(--muted);
+}
+
+.weather-tile.z-hero .hours {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  width: 330px;
+  margin-top: 30px;
+}
+
+.weather-tile .cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 92px;
+  padding: 8px 0;
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.weather-tile .cell .time {
+  font-size: 11px;
+}
+
+.weather-tile .cell .value {
+  font-size: 16px;
+  font-weight: bold;
+}
+
+/* Bar box; the inner bar's height is set from code (rain chance). */
+.weather-tile .cell .bar {
+  display: flex;
+  align-items: flex-end;
+  width: 22px;
+  height: 22px;
+}
+
+.weather-tile .bar-fill {
+  width: 22px;
+  background: var(--rain);
+  border-radius: 3px;
+}
+
+.weather-tile .cell .pop {
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+.weather-tile.z-hero .note {
+  height: 16px;
+  margin-top: 16px;
+  font-size: var(--title-size);
+  color: var(--warn);
+}
+
+/* Cap: icon, temperature, one word, on one line. */
+.weather-tile.z-cap {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
+
+.weather-tile.z-cap .glance {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.weather-tile.z-cap .icon {
+  color: var(--muted);
+}
+
+.weather-tile.z-cap .temp {
+  font-size: 18px;
+}
+
+.weather-tile.z-cap .cond {
+  font-size: var(--title-size);
+}
+
+/* Pair cell: label on top, temperature and condition below. */
+.weather-tile.z-pair {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: var(--pair-width);
+  height: var(--pair-height);
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.weather-tile.z-pair .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.weather-tile.z-pair .temp {
+  font-size: 22px;
+}
+
+.weather-tile.z-pair .cond {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}

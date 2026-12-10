@@ -1,0 +1,104 @@
+/* TfL 153 bus dashboard (index.html). */
+#clock {
+  font-size: 76px;
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+/* Weather glance (weather tile, cap zone) above the clock. */
+#weather {
+  height: 40px;
+  margin-top: -10px;
+}
+
+#date {
+  margin: 6px 0 22px;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.dir {
+  width: 340px;
+  margin: 6px 0;
+}
+
+.head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.route {
+  padding: 2px 9px;
+  font-size: 20px;
+  font-weight: bold;
+  color: var(--on-bus-red);
+  background: var(--bus-red);
+  border-radius: 4px;
+}
+
+.to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 20px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.times {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  min-height: 40px;
+  margin: 4px 0 0 2px;
+}
+
+.t {
+  font-size: 34px;
+  font-weight: bold;
+}
+
+.t small {
+  margin-left: 2px;
+  font-size: 15px;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.t.due {
+  color: var(--ok);
+}
+
+.t.later {
+  font-size: 24px;
+  color: var(--secondary);
+}
+
+.none {
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.stop {
+  margin-left: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#status {
+  position: absolute;
+  bottom: 58px;
+  width: 100%;
+  font-size: 13px;
+  text-align: center;
+}
+
+#status.closure {
+  color: var(--warn);
+}
+
+#status.stale {
+  font-weight: bold;
+  color: var(--warn);
+}

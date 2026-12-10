@@ -1,0 +1,30 @@
+/* Weather page (weather.html): page title cap and the weather tile's hero. */
+#cap {
+  position: absolute;
+  top: 78px;
+  left: 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: var(--cap-width);
+  height: 44px;
+  color: var(--muted);
+}
+
+#cap .title {
+  font-size: var(--title-size);
+  letter-spacing: 2px;
+}
+
+#cap .sub {
+  font-size: var(--small-size);
+}
+
+#hero {
+  position: absolute;
+  top: 132px;
+  left: 56px;
+  width: var(--hero-width);
+}

@@ -10,7 +10,7 @@
 //         22px stroke icon, 18px bold temperature, one-word condition
 //   pair  134x64 cell: label + temperature and condition
 // mount returns { setVisible(bool), refresh(), unmount() }.
-// Visual rules: the project design system (dashboard-tiles in project notes).
+// Styles: www/tiles/weather.css (scoped under .weather-tile and .z-<zone>).
 //
 // Location: KIOSK_WEATHER_LAT / KIOSK_WEATHER_LON / KIOSK_WEATHER_PLACE
 // (balena env vars, passed through config.js). Defaults to central London.
@@ -30,7 +30,8 @@ interface KioskTileRegistry {
   const API = "https://api.open-meteo.com/v1/forecast";
   const REFRESH_MS = 10 * 60_000;
   const STALE_AFTER_MS = 45 * 60_000;
-  const HOURS = 5;            // hourly cells on the hero
+  const HOURS = 5;            // hourly cells on the hero (weather.css lays out 5)
+  const BAR_PX = 22;          // rain bar box height, as in weather.css
   const RAINY_POP = 50;       // % chance that counts as "rain" for the note
   const NOTE_LOOKAHEAD = 12;  // hours the rain note looks ahead
 
@@ -94,8 +95,9 @@ interface KioskTileRegistry {
     snow: `<path d="${CLOUD}"/><circle cx="8.5" cy="20" r=".6"/><circle cx="12.5" cy="20" r=".6"/><circle cx="16.5" cy="20" r=".6"/>`,
     storm: `<path d="${CLOUD_UP}"/><path d="M13 13l-3 4h4l-3 4"/>`,
   };
-  const icon = (name: IconName, size: number, color: string, width: number): string =>
-    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${width}"`
+  // Colour comes from CSS (currentColor), size and stroke from the zone.
+  const icon = (name: IconName, size: number, width: number): string =>
+    `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}"`
     + ` stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
   const esc = (s: string): string =>
@@ -103,44 +105,6 @@ interface KioskTileRegistry {
   const deg = (t: number | null | undefined): string => t == null ? "–" : `${Math.round(t)}°`;
   const hh = (d: Date): string => `${String(d.getHours()).padStart(2, "0")}:00`;
   const hhmm = (d: Date): string => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-
-  // Design tokens; the page's CSS vars win where they're defined.
-  const STYLE = `
-    .wx { box-sizing: border-box; font-family: "DejaVu Sans", sans-serif; color: var(--fg, #eef2f5);
-      font-variant-numeric: tabular-nums; }
-    .wx-muted { color: var(--muted, #8a96a3); }
-    .wx-dim { opacity: .5; }
-    .wx-cap { display: inline-flex; align-items: center; gap: 6px; height: 100%; white-space: nowrap; }
-    .wx-cap .wx-temp { font-size: 18px; font-weight: bold; }
-    .wx-cap .wx-cond { font-size: 13px; }
-    .wx-hero { width: 368px; display: flex; flex-direction: column; align-items: center; }
-    .wx-hero .wx-now { display: flex; align-items: center; gap: 14px; }
-    .wx-hero .wx-temp { font-size: 80px; font-weight: bold; line-height: 1; }
-    .wx-hero .wx-line { font-size: 15px; color: #c9d1d9; margin-top: 6px; height: 19px; }
-    .wx-hero .wx-hours { width: 330px; display: grid; grid-template-columns: repeat(${HOURS}, minmax(0, 1fr));
-      gap: 6px; margin-top: 30px; }
-    .wx-cell { height: 92px; box-sizing: border-box; padding: 8px 0; border-radius: 12px; background: #11161c;
-      display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
-    .wx-cell .wx-ct { font-size: 11px; }
-    .wx-cell .wx-cv { font-size: 16px; font-weight: bold; }
-    .wx-cell .wx-bar { width: 22px; height: 22px; display: flex; align-items: flex-end; }
-    .wx-cell .wx-bar div { width: 22px; border-radius: 3px; background: #3a9bdc; }
-    .wx-cell .wx-cp { font-size: 11px; color: #c9d1d9; }
-    .wx-hero .wx-note { font-size: 13px; color: var(--warn, #f2b84b); margin-top: 16px; height: 16px; }
-    .wx-pair { width: 134px; height: 64px; padding: 8px 10px; border-radius: 12px; background: #11161c;
-      display: flex; flex-direction: column; justify-content: space-between; }
-    .wx-pair .wx-label { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .wx-pair .wx-temp { font-size: 22px; font-weight: bold; }
-    .wx-pair .wx-cond { font-size: 12px; font-weight: normal; }
-  `;
-  let styled = false;
-  function addStyle(): void {
-    if (styled) return;
-    const s = document.createElement("style");
-    s.textContent = STYLE;
-    document.head.appendChild(s);
-    styled = true;
-  }
 
   async function fetchWeather(c: WeatherSettings): Promise<OpenMeteoForecast> {
     const q = new URLSearchParams({
@@ -189,43 +153,41 @@ interface KioskTileRegistry {
   // Each zone returns an HTML string; mount() only writes it when it changes.
   const ZONES: Record<KioskZone, ZoneRenderer> = {
     hero(_c, data, stale) {
-      if (!data) return `<div class="wx wx-hero"><div class="wx-line wx-muted">Loading weather…</div></div>`;
+      if (!data) return `<div class="line muted">Loading weather…</div>`;
       const now = Date.now();
       const cur = data.current;
       const [label, , ic] = describe(cur.weather_code, cur.is_day === 1);
-      const cells = hoursFrom(data.hourly, now, HOURS).map(x => `<div class="wx-cell">
-          <div class="wx-ct wx-muted">${hh(x.t)}</div>
-          <div class="wx-cv">${deg(x.temp)}</div>
-          <div class="wx-bar"><div style="height:${Math.max(2, Math.round(22 * x.pop / 100))}px"></div></div>
-          <div class="wx-cp">${x.pop}%</div>
+      const cells = hoursFrom(data.hourly, now, HOURS).map(x => `<div class="cell">
+          <div class="time muted">${hh(x.t)}</div>
+          <div class="value">${deg(x.temp)}</div>
+          <div class="bar"><div class="bar-fill" data-pop="${x.pop}"></div></div>
+          <div class="pop">${x.pop}%</div>
         </div>`).join("");
       const note = stale ? `Weather stale since ${hhmm(stale)}` : rainNote(data.hourly, now);
-      return `<div class="wx wx-hero">
-        <div class="wx-now${stale ? " wx-dim" : ""}">${icon(ic, 60, "#c9d1d9", 1.5)}<span class="wx-temp">${deg(cur.temperature_2m)}</span></div>
-        <div class="wx-line${stale ? " wx-dim" : ""}">${label} · H ${deg(data.daily.temperature_2m_max[0])} L ${deg(data.daily.temperature_2m_min[0])}</div>
-        <div class="wx-hours${stale ? " wx-dim" : ""}">${cells}</div>
-        <div class="wx-note">${note}</div>
-      </div>`;
+      const dim = stale ? " dim" : "";
+      return `<div class="now${dim}">${icon(ic, 60, 1.5)}<span class="temp">${deg(cur.temperature_2m)}</span></div>
+        <div class="line${dim}">${label} · H ${deg(data.daily.temperature_2m_max[0])} L ${deg(data.daily.temperature_2m_min[0])}</div>
+        <div class="hours${dim}">${cells}</div>
+        <div class="note">${note}</div>`;
     },
     cap(_c, data, stale) {
-      if (!data) return `<div class="wx wx-cap"></div>`;
+      if (!data) return "";
       const cur = data.current;
       const [, word, ic] = describe(cur.weather_code, cur.is_day === 1);
-      return `<div class="wx wx-cap${stale ? " wx-dim" : ""}">${icon(ic, 22, "#8a96a3", 1.8)}`
-        + `<span class="wx-temp">${deg(cur.temperature_2m)}</span><span class="wx-cond wx-muted">${word}</span></div>`;
+      return `<span class="glance${stale ? " dim" : ""}">${icon(ic, 22, 1.8)}`
+        + `<span class="temp">${deg(cur.temperature_2m)}</span><span class="cond muted">${word}</span></span>`;
     },
     pair(c, data, stale) {
-      const head = `<div class="wx-label wx-muted">${esc(c.place || "Weather")}</div>`;
-      if (!data) return `<div class="wx wx-pair">${head}<div class="wx-temp wx-muted">–</div></div>`;
+      const head = `<div class="label">${esc(c.place || "Weather")}</div>`;
+      if (!data) return `${head}<div class="temp muted">–</div>`;
       const cur = data.current;
       const [, word] = describe(cur.weather_code, cur.is_day === 1);
-      return `<div class="wx wx-pair${stale ? " wx-dim" : ""}">${head}`
-        + `<div class="wx-temp">${deg(cur.temperature_2m)}<span class="wx-cond wx-muted"> ${word}</span></div></div>`;
+      return `${head}<div class="temp${stale ? " dim" : ""}">${deg(cur.temperature_2m)}<span class="cond"> ${word}</span></div>`;
     },
   };
 
   function mount(el: HTMLElement, ctx: KioskTileContext): KioskTileHandle {
-    addStyle();
+    el.classList.add("weather-tile", "z-" + ctx.zone);
     const render = ZONES[ctx.zone];
     const c = settings(ctx.config);
     let data: OpenMeteoForecast | null = null, lastOk = 0, visible = true, html = "";
@@ -233,7 +195,14 @@ interface KioskTileRegistry {
       if (!visible) return;
       const stale = lastOk && Date.now() - lastOk > STALE_AFTER_MS ? new Date(lastOk) : null;
       const next = render(c, data, stale);
-      if (next !== html) { el.innerHTML = next; html = next; }
+      if (next === html) return;
+      el.innerHTML = next;
+      html = next;
+      // Rain bars: one computed height each (bar box is BAR_PX tall).
+      el.querySelectorAll<HTMLElement>(".bar-fill").forEach(bar => {
+        const pop = Number(bar.dataset["pop"] ?? 0);
+        bar.style.height = `${Math.max(2, Math.round(BAR_PX * pop / 100))}px`;
+      });
     }
     async function refresh(): Promise<void> {
       try {

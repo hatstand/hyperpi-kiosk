@@ -9,49 +9,13 @@
 // Config (window.KIOSK_CONFIG, from balena env vars at startup):
 //   KIOSK_DATA_URL     sidecar base URL, default http://127.0.0.1:8081
 //   KIOSK_TAYCAN_NAME  label, default the car's name from Porsche, else "Taycan"
+//
+// Styles: www/tiles/taycan.css (with css/tokens.css). A page that mounts this
+// tile links both. Pi Zero 2: DOM writes only on change.
 (() => {
   const REFRESH_MS = 60_000;            // the sidecar is local; Porsche is polled far less often
   const OLD_AFTER_MS = 6 * 3600_000;    // car hasn't reported for this long: show its age in warn colour
   const LOW_PERCENT = 20;
-
-  // Zones from the design system: hero 368x160, pair cell 134x64, cap 220x60.
-  // Pi Zero 2: no transitions, shadows, blur or gradients; DOM writes only on change.
-  const CSS = `
-    .taycan-tile { box-sizing: border-box; overflow: hidden; color: var(--fg, #eef2f5);
-      font-family: "DejaVu Sans", sans-serif; font-variant-numeric: tabular-nums; }
-    .taycan-tile .pct { font-weight: bold; line-height: 1; white-space: nowrap; }
-    .taycan-tile .unit { font-size: 12px; font-weight: normal; color: var(--muted, #8a96a3); }
-    .taycan-tile .low { color: var(--warn, #f2b84b); }
-    .taycan-tile .chg { color: var(--ok, #5fd38d); font-weight: bold; }
-    .taycan-tile .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .taycan-tile .sec { color: #c9d1d9; }
-    .taycan-tile .note { color: var(--muted, #8a96a3); font-size: 12px; }
-    .taycan-tile .old { color: var(--warn, #f2b84b); }
-    .taycan-tile .note.msg { font-size: 14px; }
-    .taycan-tile.z-hero { width: 368px; height: 160px; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 4px; text-align: center; }
-    .taycan-tile.z-hero .pct { font-size: 64px; }
-    .taycan-tile.z-hero .pct .unit { font-size: 28px; }
-    .taycan-tile.z-hero .line { font-size: 17px; max-width: 368px; }
-    .taycan-tile.z-hero .note { font-size: 12px; }
-    /* Pair cell: the shared cell style (label on top, number below). */
-    .taycan-tile.z-pair { width: 134px; height: 64px; background: #11161c; border-radius: 12px;
-      padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; }
-    .taycan-tile.z-pair .label { font-size: 12px; color: var(--muted, #8a96a3); }
-    .taycan-tile.z-pair .pct { font-size: 20px; }
-    .taycan-tile.z-pair .chg { font-size: 14px; margin-left: 3px; letter-spacing: -0.3px; }
-    .taycan-tile.z-cap { width: 220px; height: 60px; display: flex; flex-direction: column;
-      justify-content: center; gap: 3px; text-align: center; }
-    .taycan-tile.z-cap .glance { font-size: 18px; }
-  `;
-
-  function injectCss(): void {
-    if (document.getElementById("taycan-tile-css")) return;
-    const s = document.createElement("style");
-    s.id = "taycan-tile-css";
-    s.textContent = CSS;
-    document.head.appendChild(s);
-  }
 
   const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (s: string): string => s.replace(/[&<>"]/g, c => ESCAPES[c] ?? c);
@@ -80,7 +44,6 @@
       const base = (config["KIOSK_DATA_URL"] ?? "http://127.0.0.1:8081").replace(/\/$/, "");
       const url = `${base}/porsche`;
 
-      injectCss();
       el.classList.add("taycan-tile", "z-" + zone);
 
       let car: PorscheState | null = null;   // the sidecar's last state
