@@ -21,6 +21,8 @@ interface WeatherSettings {
   place: string;
   /** KIOSK_WEATHER_PLACE, trimmed, or null when unset. */
   query: string | null;
+  /** Temperatures in the kiosk's KIOSK_UNITS. */
+  units: KioskUnitFormatter;
 }
 
 interface KioskTileRegistry {
@@ -49,7 +51,7 @@ interface KioskTileRegistry {
 
   function settings(cfg: KioskConfig = window.KIOSK_CONFIG ?? {}): WeatherSettings {
     const query = cfg["KIOSK_WEATHER_PLACE"]?.trim() || null;
-    return { query, place: query ? (query.split(",")[0] ?? query).trim() : "London" };
+    return { query, place: query ? (query.split(",")[0] ?? query).trim() : "London", units: window.KioskUnits.of(cfg) };
   }
 
   // --- Geocoding: place name -> coordinates, once per name -------------------
@@ -168,7 +170,7 @@ interface KioskTileRegistry {
 
   const esc = (s: string): string =>
     s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch] ?? ch);
-  const deg = (t: number | null | undefined): string => t == null ? "–" : `${Math.round(t)}°`;
+  const deg = (t: number | null | undefined, c: WeatherSettings): string => t == null ? "–" : `${c.units.temp(t)}°`;
   const hh = (d: Date): string => `${String(d.getHours()).padStart(2, "0")}:00`;
   const hhmm = (d: Date): string => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -218,46 +220,46 @@ interface KioskTileRegistry {
 
   // Each zone returns an HTML string; mount() only writes it when it changes.
   const ZONES: Record<KioskZone, ZoneRenderer> = {
-    hero(_c, data, stale) {
+    hero(c, data, stale) {
       if (!data) return `<div class="line muted">Loading weather…</div>`;
       const now = Date.now();
       const cur = data.current;
       const [label, , ic] = describe(cur.weather_code, cur.is_day === 1);
       const cells = hoursFrom(data.hourly, now, HOURS).map(x => `<div class="cell">
           <div class="time muted">${hh(x.t)}</div>
-          <div class="value">${deg(x.temp)}</div>
+          <div class="value">${deg(x.temp, c)}</div>
           <div class="bar"><div class="bar-fill" data-pop="${x.pop}"></div></div>
           <div class="pop">${x.pop}%</div>
         </div>`).join("");
       const note = stale ? `Weather stale since ${hhmm(stale)}` : rainNote(data.hourly, now);
       const dim = stale ? " dim" : "";
-      return `<div class="now${dim}">${icon(ic, 72, 1.5)}<span class="temp">${deg(cur.temperature_2m)}</span></div>
-        <div class="line${dim}">${label} · H ${deg(data.daily.temperature_2m_max[0])} L ${deg(data.daily.temperature_2m_min[0])}</div>
+      return `<div class="now${dim}">${icon(ic, 72, 1.5)}<span class="temp">${deg(cur.temperature_2m, c)}</span></div>
+        <div class="line${dim}">${label} · H ${deg(data.daily.temperature_2m_max[0], c)} L ${deg(data.daily.temperature_2m_min[0], c)}</div>
         <div class="hours${dim}">${cells}</div>
         <div class="note">${note}</div>`;
     },
-    cap(_c, data, stale) {
+    cap(c, data, stale) {
       if (!data) return "";
       const cur = data.current;
       const [, , ic] = describe(cur.weather_code, cur.is_day === 1);
       // Icon and temperature only: the condition word is too small to read at a glance.
       return `<span class="glance${stale ? " dim" : ""}">${icon(ic, 30, 2)}`
-        + `<span class="temp">${deg(cur.temperature_2m)}</span></span>`;
+        + `<span class="temp">${deg(cur.temperature_2m, c)}</span></span>`;
     },
-    caption(_c, data, stale) {
+    caption(c, data, stale) {
       if (!data) return "";
       if (stale) return `<span class="note">Weather stale since ${hhmm(stale)}</span>`;
       const note = rainNote(data.hourly, Date.now());
       if (note) return `<span class="note">${note}</span>`;
       const [label] = describe(data.current.weather_code, data.current.is_day === 1);
-      return `${deg(data.current.temperature_2m)} ${label}`;
+      return `${deg(data.current.temperature_2m, c)} ${label}`;
     },
     pair(c, data, stale) {
       const head = `<div class="label">${esc(c.place || "Weather")}</div>`;
       if (!data) return `${head}<div class="temp muted">–</div>`;
       const cur = data.current;
       const [, word] = describe(cur.weather_code, cur.is_day === 1);
-      return `${head}<div class="temp${stale ? " dim" : ""}">${deg(cur.temperature_2m)}<span class="cond"> ${word}</span></div>`;
+      return `${head}<div class="temp${stale ? " dim" : ""}">${deg(cur.temperature_2m, c)}<span class="cond"> ${word}</span></div>`;
     },
   };
 

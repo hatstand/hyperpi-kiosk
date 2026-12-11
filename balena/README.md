@@ -49,6 +49,7 @@ or inline `<script>` blocks.
   `KioskTileContext`, `KioskZone`), `KioskConfig` (`window.KIOSK_CONFIG`), the
   `kiosk:value` event (`KioskValueMap`), and the TfL response shapes.
 - Config values are `string | undefined`; read them as `config["KIOSK_FOO"]`.
+- Format measurements with `window.KioskUnits.of(ctx.config)` (src/units.ts), never by hand: data sources give °C and km, and `KIOSK_UNITS` picks what the screen shows.
 
 ```sh
 cd balena/browser
@@ -147,6 +148,7 @@ fleet or device variables in balena, not GitHub secrets, since they're read at r
 
 | Variable | Used by | Value |
 |---|---|---|
+| `KIOSK_UNITS` | all tiles | Units for every tile: `uk` (default: °C, miles, mph), `metric` (°C, km, km/h) or `us` (°F, miles, mph). Power stays in kW/W. An unknown value falls back to `uk` and shows a warning |
 | `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
 | `KIOSK_TUBE_STOP` | tube tile | Comma-separated StopPoint ids for the Tube page's departures, in display order, e.g. `940GZZLUHAI,940GZZLUAGL` (Highbury & Islington, Angel). Default `940GZZLUHAI`. One row per station, line and direction, four rows at most. Find ids with `https://api.tfl.gov.uk/StopPoint/Search/<name>?modes=tube` |
 | `KIOSK_WEATHER_PLACE` | weather tile | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once (Open-Meteo geocoding) and cached; an unknown or ambiguous name shows as a warning. Default London |

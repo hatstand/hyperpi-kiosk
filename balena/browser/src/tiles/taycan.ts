@@ -44,6 +44,7 @@
   const tile: KioskTile = {
     mount(el, ctx) {
       const { config, zone } = ctx;
+      const units = window.KioskUnits.of(config);
       const base = (config["KIOSK_DATA_URL"] ?? "http://127.0.0.1:8081").replace(/\/$/, "");
       const url = `${base}/porsche`;
 
@@ -117,7 +118,7 @@
         const r = reading();
         if (!r) return `<div class="note msg">${esc(problem())}</div>`;
         const pct = r.battery_percent;
-        const range = typeof r.range_km === "number" ? `${r.range_km} km` : "";
+        const range = typeof r.range_km === "number" ? units.distance(r.range_km) : "";
         const name = esc(config["KIOSK_TAYCAN_NAME"] ?? r.name ?? "Taycan");
         if (zone === "pair") {
           // Home page cell: "Taycan" (or "Charging" in green) over a big "78%".
