@@ -8,9 +8,7 @@
 // with ctx = { config: window.KIOSK_CONFIG, zone }. Slot attributes pick what to show:
 //   hero         a row per heater (up to four): name, temperature, target and watts
 //   pair         one cell: the first heater's name and temperature, with a green dot
-//                while it draws power. With data-variant="second" (the pair row's other
-//                cell): the second heater the same way, or with only one heater, that
-//                heater's target and watts.
+//                while it draws power
 //   cap/caption  glance line for the first heater
 // mount returns { setVisible(bool), refresh(), unmount() }. Styles are in
 // www/tiles/mill.css, which pages that mount the tile link.
@@ -56,12 +54,6 @@
       `<div class="value${staleCls(h)}">${temp(h, u)}</div></div>`;
   }
 
-  function powerCell(h: MillHeater, u: KioskUnitFormatter): string {
-    const act = activity(h);
-    return `<div class="cell"><div class="name">Set ${u.temp(h.set_temp_c)}°</div>` +
-      `<div class="value ${act.cls}${staleCls(h)}">${act.html}</div></div>`;
-  }
-
   function glance(h: MillHeater, u: KioskUnitFormatter): string {
     const act = activity(h);
     return `<span class="glance-name">${esc(h.name)}</span><b class="${staleCls(h).trim()}">${u.temp(h.temp_c, 1)}°</b>` +
@@ -69,17 +61,14 @@
   }
 
   // state: undefined = not fetched yet, null = sidecar unreachable.
-  function render(state: MillState | null | undefined, zone: KioskZone, second: boolean, u: KioskUnitFormatter): string {
-    const [first, next] = state?.heaters ?? [];
+  function render(state: MillState | null | undefined, zone: KioskZone, u: KioskUnitFormatter): string {
+    const [first] = state?.heaters ?? [];
     if (!first) return `<div class="msg">${message(state)}</div>`;
     if (zone === "hero") return (state?.heaters ?? []).slice(0, HERO_ROWS).map(h => row(h, u)).join("");
-    if (zone !== "pair") return glance(first, u);
-    if (!second) return tempCell(first, u);
-    return next ? tempCell(next, u) : powerCell(first, u);
+    return zone === "pair" ? tempCell(first, u) : glance(first, u);
   }
 
   function mount(el: HTMLElement, ctx: KioskTileContext): Required<KioskTileHandle> {
-    const second = el.dataset["variant"] === "second";
     const units = window.KioskUnits.of(ctx.config);
     const box = document.createElement("div");
     box.className = `mill-tile z-${ctx.zone === "pair" || ctx.zone === "hero" ? ctx.zone : "cap"}`;
@@ -89,7 +78,7 @@
     let latest: MillState | null | undefined;
 
     function draw(): void {
-      const html = render(latest, ctx.zone, second, units);
+      const html = render(latest, ctx.zone, units);
       if (html === last) return; // touch the DOM only when something changed
       last = html;
       box.innerHTML = html;
