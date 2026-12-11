@@ -77,6 +77,19 @@
   font-size: var(--body-size);
 }
 
+/* With the car's picture: picture and number side by side, lines below. */
+.taycan-tile.z-hero .row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.taycan-tile.z-hero .car {
+  width: 176px;
+  height: 99px;
+  object-fit: contain;
+}
+
 /* The age note is also a .line; keep it small. */
 .taycan-tile.z-hero .note {
   font-size: var(--small-size);
@@ -116,4 +129,14 @@
 
 .taycan-tile.z-cap .glance {
   font-size: var(--body-size);
+}
+
+/* Hero number beside the car's picture: a little smaller to fit. Last, so it
+ * wins over the zone sizes above. */
+.taycan-tile.z-hero .pct.beside {
+  font-size: 80px;
+}
+
+.taycan-tile.z-hero .beside .unit {
+  font-size: 32px;
 }

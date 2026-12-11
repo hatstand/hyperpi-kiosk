@@ -16,13 +16,13 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 |---|---|
 | `docker-compose.yml` | One privileged `browser` service, built from `browser/Dockerfile` with `balena/` as the context. It is one container on purpose: each extra container costs a containerd shim (~16 MB) on the 512 MB Pi |
 | `touch/` | Where `build.sh` (or CI) stages the static touch binary for the image |
-| `browser/` | Debian trixie `cog` + Mesa + `python3` + `kmod`; the entrypoint mounts devtmpfs, loads `uinput`, starts the touch daemon and the data sidecar (restarting either if it dies), runs udevd, waits for the touch device, then runs cog |
+| `browser/` | Debian trixie `cog` + Mesa + `kmod`, plus the data server built in a Rust stage; the entrypoint mounts devtmpfs, loads `uinput`, starts the touch daemon and the data server (restarting either if it dies), runs udevd, waits for the touch device, then runs cog |
 | `browser/www/index.html` | Default page: the swipeable dashboard (`browser/src/index.ts`). Pages Home, Travel, Garage, Weather and House, plus Warnings while any source has an issue. Each page mounts tiles from `browser/src/tiles/`. The 153 bus tile (`tiles/bus.ts`) falls back to the next stop while Ellington St is closed; its stops are set in `DIRECTIONS` |
 | `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
 | `browser/src/tiles/weather.ts` | Weather tile (Open-Meteo, no key): `cap` strip on the bus page, `hero` on `weather.html` |
 | `browser/www/weather.html` | Weather page: the tile's tall `hero` (now, 5 hourly cells, rain note) (`src/weather.ts`) |
-| `data/` | Local data sidecar: polls APIs the page can't call itself (secrets, logins) and serves JSON on `http://127.0.0.1:8081/<provider>`. Providers live in `data/providers/` |
+| `data/` | Local data server (Rust, `kiosk-data`): polls APIs the page can't call itself (secrets, logins, the LAN) and serves JSON on `http://127.0.0.1:8081/<provider>`. One module per provider in `data/src/` |
 | `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
 | `browser/src/tiles/chargers.ts` | EV charger tile: free/total chargers at chosen sites, from OEVM's published open data. Mounts into `hero`, `pair` or `cap` zones |
 | `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
@@ -156,9 +156,10 @@ Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizab
 `dlr`, and the Overground lines `mildmay`, `windrush`, `weaver`, `suffragette`,
 `lioness`, `liberty`.
 
-## Local data sidecar
+## Local data server
 
-The data sidecar (started by `browser/entrypoint.sh`) runs each provider listed in `data/providers/__init__.py` on its own
+The data server (`kiosk-data`, Rust, started by `browser/entrypoint.sh`) runs each provider
+listed in `configured_providers` in `data/src/main.rs` on its own thread and
 interval and serves its latest state as JSON on `http://127.0.0.1:8081/<provider>`
 (`/` lists the running providers). Every state has `status` (`starting`, `ok`, or a
 provider-specific problem such as `login_needed`) and `checked_at`; after a failed poll
@@ -167,7 +168,7 @@ the last good reading stays, with an `error` field added.
 Providers read their settings and secrets from balena variables on the `browser` service, never from
 the repo or GitHub secrets (CI builds images, so anything from GitHub ends up in them).
 A provider with missing settings is skipped. State that must survive restarts, such as
-rotated tokens, goes in the `data` volume. See `data/providers/__init__.py` to add one.
+rotated tokens, goes in the `data` volume. See the top of `data/src/main.rs` to add one.
 
 To log in to a provider's service and store its credentials in balena, run the
 credential CLI on your own computer, for example
@@ -187,35 +188,37 @@ credential CLI on your own computer, for example
 ```
 
 `state` is `ok`, `starting`, `soon` (degraded) or `needs_you` (broken until someone acts).
-Every provider gets the common checks in `data/health.py`: the latest `ProviderError`
+Every provider gets the common checks in `data/src/health.rs`: the latest `ProviderError`
 (`login_needed` becomes needs-you with a `kiosk-creds login <creds_service>` fix), two or
 more failed polls in a row, and data older than `stale_after` (three intervals by default).
-A provider adds its own checks, such as a budget running low, by overriding
-`Provider.health()`. Only observed facts are reported: no service says when its refresh
+A provider adds its own checks, such as a budget running low, by implementing
+`Provider::health`. Only observed facts are reported: no service says when its refresh
 token expires, so a dead token appears as `login_needed` on the first refresh that fails.
 `auth.issued_at` comes from the `*_ISSUED_AT` variable that the credentials CLI sets when it logs in (the provider's `issued_at_var`).
-The response is built from pydantic models in `data/health.py` (fields that are null are
+The response is built from the structs in `data/src/health.rs` (fields that are null are
 left out); `browser/src/types/health.d.ts` mirrors them, so change both together.
 
-The server runs everything (pollers, bookkeeping, HTTP) on one asyncio event loop, so no
-state is shared between threads and nothing needs a lock.
+Each provider polls on its own thread and the HTTP server answers on another; the
+states and bookkeeping sit behind one mutex. It replaced a Python (asyncio) version to
+save about 30 MB on the 512 MB Pi.
 
-Lint, typecheck and test (CI runs the same):
+The image builds it in a Rust stage on balena's native aarch64 builders, linked to Debian's
+OpenSSL: wirelesstag.net accepts no TLS suite rustls has (its only ECDHE suite is CBC, and
+rustls does no CBC or DHE).
+Format, lint and test (CI runs the same):
 
 ```sh
 cd balena/data
-uv sync                       # locked runtime deps + dev tools (pyproject.toml, uv.lock)
-uv run ruff format --check && uv run ruff check
-uv run ty check && uv run pytest
-uv add <package>==<version>   # a new provider dependency; the image installs uv.lock
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+DATA_DIR=/tmp/kiosk-data DATA_PORT=8082 cargo run   # with the providers' variables set
 ```
 
 ### Porsche (Taycan battery)
 
-`data/providers/porsche.py` serves `/porsche`: battery %, range, charging state, power
-and finish time, lock state and when the car last reported. It uses an **unofficial**
-community client of the My Porsche app API (`pyporscheconnectapi-bartolije`), so Porsche
-can break it at any time. Your Porsche ID can't have 2FA turned on. It reads the cached
+`data/src/porsche.rs` serves `/porsche`: battery %, range, charging state, power
+and finish time, lock state and when the car last reported. It calls the My Porsche app's
+**unofficial** API the way the community client `pyporscheconnectapi` does (same client ids,
+endpoints and measurements), so Porsche can break it at any time. Your Porsche ID can't have 2FA turned on. It reads the cached
 overview only, so it never wakes the car.
 
 No password goes on the device. Log in once on your own computer with
@@ -232,6 +235,13 @@ The tile `browser/src/tiles/taycan.ts` (`KioskTiles.taycan`, all three zones) sh
 and `browser/www/taycan.html` previews it. The dashboard shows it on Home (pair) and
 Garage (hero). The tile also sends `kiosk:value` events (`taycan.battery`), which
 drive Garage's bezel ring.
+
+The Garage hero also shows the car's front-view picture: the transparent studio render
+in your car's colour that the My Porsche app uses (`/connect/v1/vehicles/<VIN>/pictures`,
+`frontView.whiteRoomAlphaUrl`). The data server fetches it once, keeps it in the `data`
+volume (`porsche/picture.*`), refetches it monthly or when the VIN changes, and serves
+it at `http://127.0.0.1:8081/porsche/picture`. `/porsche`'s `picture` field is that path
+with a version, or null until there's a copy.
 
 The service keeps the rotated token in the `data` volume. If `/porsche` reports
 `login_needed`, run `kiosk-creds login porsche` again.

@@ -1,5 +1,5 @@
 // State served by the data sidecar's wirelesstag provider
-// (balena/data/providers/wirelesstag.py) on http://127.0.0.1:8081/wirelesstag.
+// (balena/data/src/wirelesstag.rs) on http://127.0.0.1:8081/wirelesstag.
 
 interface WirelessTagReading {
   name: string;

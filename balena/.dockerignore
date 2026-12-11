@@ -7,8 +7,4 @@ make-image.sh
 build.sh
 README.md
 **/node_modules
-**/.venv
-**/__pycache__
-**/.pytest_cache
-**/.ruff_cache
-data/tests/
+**/target

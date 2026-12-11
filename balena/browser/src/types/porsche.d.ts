@@ -1,4 +1,4 @@
-// The data sidecar's /porsche state (balena/data/providers/porsche.py).
+// The data sidecar's /porsche state (balena/data/src/porsche.rs).
 // "status" and "checked_at" come from the sidecar; the rest only when status is "ok".
 
 interface PorscheState {
@@ -16,4 +16,5 @@ interface PorscheState {
   charge_finish_at?: string | null;     // ISO 8601
   locked?: boolean | null;
   updated_at?: string | null;           // ISO 8601, when the car last reported
+  picture?: string | null;              // path on the sidecar of the car's front-view picture, e.g. "/porsche/picture?v=1765450000"
 }
