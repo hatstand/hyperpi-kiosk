@@ -295,6 +295,23 @@ stays Wireless Tag only. A heater that misses a poll keeps its last reading
 in the warning colour; after three misses in a row the warnings page names it
 (`heater_offline:<name>`). If none answers, the state becomes `unreachable`.
 
+### Home Assistant energy (`homeassistant`)
+
+Reads three Home Assistant entities every 30 seconds over its REST API with a long-lived
+access token: power right now, energy used today and cost today. It's built for the Octopus
+Energy integration with a Home Mini (`…_current_demand`, `…_current_accumulative_consumption`,
+`…_current_accumulative_cost`, which update about once a minute), but any power, energy and
+monetary sensors work. Without a Home Mini, Octopus has no live demand or today's totals.
+
+1. Set up [Tailscale](#tailscale) if Home Assistant is only on your tailnet.
+2. On a computer on the tailnet, run `kiosk-creds login homeassistant`. It sets `HA_URL`
+   (the tailnet IP, since the kiosk has no MagicDNS), `HA_TOKEN`, `HA_POWER_ENTITY`,
+   `HA_ENERGY_ENTITY` and `HA_COST_ENTITY`.
+
+`/homeassistant` is `{"power_w", "power_at", "energy_kwh", "cost", "currency"}`; a value is
+null while its entity is unavailable. A rejected token is `login_needed`; a deleted entity
+is `entity_missing`. Both say to run `kiosk-creds login homeassistant` again.
+
 ## Build a flashable image
 
 ```sh

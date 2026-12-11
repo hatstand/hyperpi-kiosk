@@ -26,6 +26,7 @@
 //! `provider::data_dir`, on the `data` volume.
 
 mod health;
+mod homeassistant;
 mod http;
 mod mill;
 mod porsche;
@@ -297,6 +298,10 @@ fn configured_providers() -> Vec<Arc<dyn Provider>> {
         Ok(None) => log(&format!("{name}: not configured, skipping")),
         Err(e) => log(&format!("{name}: failed to start ({e})")),
     };
+    add(
+        "homeassistant",
+        Ok(homeassistant::create().map(|p| Arc::new(p) as Arc<dyn Provider>)),
+    );
     add(
         "mill",
         Ok(mill::create().map(|p| Arc::new(p) as Arc<dyn Provider>)),

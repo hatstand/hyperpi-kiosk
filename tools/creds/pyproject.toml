@@ -7,6 +7,7 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "httpx>=0.29",
+    "pydantic>=2",
     "pyporscheconnectapi-bartolije==1.0.4",
     "typer>=0.29",
 ]
