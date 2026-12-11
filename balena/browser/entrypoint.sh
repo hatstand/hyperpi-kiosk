@@ -56,4 +56,6 @@ echo "kiosk: opening $KIOSK_URL"
 # The browser doesn't need the data sidecar's credentials in its environment.
 secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
 # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
-exec env $secrets cog --platform=drm ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"
+# Lean on memory (512 MB Pi): --doc-viewer trims WebKit's caches for network
+# resources, and there is only ever one page, so no back/forward page cache.
+exec env $secrets cog --platform=drm --doc-viewer --enable-page-cache=false ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"
