@@ -1,6 +1,6 @@
 // Wireless Tag tile: temperatures (and humidity) from the tags around the
 // house, read from the local data sidecar's /wirelesstag provider
-// (balena/data/providers/wirelesstag.py), which holds the cloud token.
+// (balena/data/src/wirelesstag.rs), which holds the cloud token.
 //
 // Follows the shared tile contract: a classic script that registers
 //   KioskTiles.wirelesstag = { mount(el, ctx) }

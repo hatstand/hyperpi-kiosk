@@ -1,5 +1,5 @@
 // State served by the data sidecar's mill provider
-// (balena/data/providers/mill.py) on http://127.0.0.1:8081/mill.
+// (balena/data/src/mill.rs) on http://127.0.0.1:8081/mill.
 
 interface MillHeater {
   name: string;

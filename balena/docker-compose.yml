@@ -18,7 +18,7 @@ services:
       # /lib/modules, so the entrypoint can load uinput.
       io.balena.features.kernel-modules: '1'
     volumes:
-      # The data sidecar's state (see data/server.py).
+      # The data sidecar's state (see data/src/main.rs).
       - data:/data
 
 volumes:

@@ -48,7 +48,7 @@
     return `${Math.round(mins / 1440)} days`;
   }
 
-  /** The same common checks as balena/data/health.py: at most one, most direct first. */
+  /** The same common checks as balena/data/src/health.rs: at most one, most direct first. */
   function commonIssues(s: PageSource, now: number): KioskIssueInput[] {
     if (s.failures >= FAILURES_BEFORE_WARNING) {
       return [{

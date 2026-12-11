@@ -23,8 +23,8 @@ keep_running() {
 modprobe uinput || echo "kiosk: modprobe uinput failed (may be built in or already loaded)"
 keep_running touch /usr/local/bin/hyperpixel2r-touch &
 
-# Serves provider JSON on 127.0.0.1:8081 for the page (see data/server.py).
-keep_running data /app/.venv/bin/python /app/server.py &
+# Serves provider JSON on 127.0.0.1:8081 for the page (see data/src/main.rs).
+keep_running data /usr/local/bin/kiosk-data &
 
 # Wait (bounded) for the touch daemon's virtual touchscreen.
 TOUCH_NAME="HyperPixel 2.1 Round Touch"

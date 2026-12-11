@@ -1,0 +1,4 @@
+# Build for the machine running cargo, not the touch daemon's aarch64-musl
+# target from the repo root's .cargo/config.toml.
+[build]
+target = "host-tuple"

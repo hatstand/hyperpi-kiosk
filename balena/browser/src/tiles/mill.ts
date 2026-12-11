@@ -1,6 +1,6 @@
 // Mill heaters tile: each panel heater's room temperature, target and live
 // power, read from the local data sidecar's /mill provider
-// (balena/data/providers/mill.py), which polls the heaters' local API.
+// (balena/data/src/mill.rs), which polls the heaters' local API.
 // Read-only: nothing here changes a heater.
 //
 // Follows the shared tile contract: a classic script that registers
