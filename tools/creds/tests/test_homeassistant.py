@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import httpx
 import pytest
@@ -35,6 +36,11 @@ def ha(token: str = TOKEN) -> httpx.MockTransport:
             return httpx.Response(401)
         if request.url.path == "/api/":
             return httpx.Response(200, json={"message": "API running."})
+        if request.url.path == "/api/template":
+            template = json.loads(request.content)["template"]
+            areas = {"climate.hall": "Hall", "climate.mill_kitchen": "Kitchen"}
+            ids = re.findall(r"'([a-z_]+\.[a-z_]+)'", template)
+            return httpx.Response(200, text=json.dumps([areas[i] for i in ids]))
         return httpx.Response(200, content=json.dumps(STATES))
 
     return httpx.MockTransport(handle)
@@ -73,6 +79,8 @@ def test_login_stores_url_token_and_entities(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(homeassistant, "tailnet_url", lambda _u: "http://100.101.1.2:8123")
     real = homeassistant.fetch_states
     monkeypatch.setattr(homeassistant, "fetch_states", lambda u, t: real(u, t, transport=ha()))
+    real_areas = homeassistant.area_names
+    monkeypatch.setattr(homeassistant, "area_names", lambda u, t, ids: real_areas(u, t, ids, transport=ha()))
     result = CliRunner().invoke(cli.app, ["login", "homeassistant", "--device", "kiosk"], input=f"\n{TOKEN}\n2,1\n")
     assert result.exit_code == 0, result.output
     assert TOKEN not in result.output
@@ -82,5 +90,30 @@ def test_login_stores_url_token_and_entities(monkeypatch: pytest.MonkeyPatch) ->
     assert rows["HA_POWER_ENTITY"] == f"{OCTO}current_demand"
     assert rows["HA_COST_ENTITY"] == f"{OCTO}current_accumulative_cost"
     assert "HA_TOKEN_ISSUED_AT" in rows
-    assert rows["HA_ZONES"] == "Mill kitchen=climate.mill_kitchen,Hall=climate.hall"
+    assert rows["HA_ZONES"] == "Kitchen=climate.mill_kitchen,Hall=climate.hall"
     assert rows["KIOSK_HEATING_SOURCE"] == "ha"
+
+
+def _zone(entity_id: str, name: str) -> homeassistant.Entity:
+    return homeassistant.Entity.model_validate(
+        {"entity_id": entity_id, "state": "heat", "attributes": {"friendly_name": name}}
+    )
+
+
+def test_zone_names_prefer_unique_areas() -> None:
+    zones = [
+        _zone("climate.a", "Mill HeaterGen4 1234"),
+        _zone("climate.b", "Study radiator, Tempco"),
+        _zone("climate.c", "Bedroom left"),
+        _zone("climate.d", "Bedroom right"),
+    ]
+    value = homeassistant.zones_value(zones, ["Kitchen", None, "Bedroom", "Bedroom"])
+    assert value == (
+        "Kitchen=climate.a,Study radiator  Tempco=climate.b,Bedroom left=climate.c,Bedroom right=climate.d"
+    )
+
+
+def test_area_names_falls_back_when_template_refused() -> None:
+    transport = httpx.MockTransport(lambda _r: httpx.Response(401))
+    assert homeassistant.area_names("http://ha", TOKEN, ["climate.a"], transport=transport) == [None]
+    assert homeassistant.area_names("http://ha", TOKEN, ["bad id"]) == [None]

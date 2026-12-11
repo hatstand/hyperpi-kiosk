@@ -277,7 +277,8 @@ def login_homeassistant(
     values = {"HA_URL": kiosk_url, "HA_TOKEN": token, "HA_TOKEN_ISSUED_AT": _now()}
     values.update({k: v for k, v in entities.items() if v is not None})
     if zones:
-        values["HA_ZONES"] = homeassistant.zones_value(zones)
+        areas = homeassistant.area_names(kiosk_url, token, [z.entity_id for z in zones])
+        values["HA_ZONES"] = homeassistant.zones_value(zones, areas)
         values["KIOSK_HEATING_SOURCE"] = "ha"
     _store(ctx, values)
 
