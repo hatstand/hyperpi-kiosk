@@ -24,6 +24,7 @@ class Attributes(BaseModel):
     unit_of_measurement: str | None = None
     device_class: str | None = None
     friendly_name: str | None = None
+    current_temperature: float | None = None
 
 
 class Entity(BaseModel):
@@ -43,6 +44,7 @@ class Candidates(BaseModel):
     power: list[Entity]
     energy: list[Entity]
     cost: list[Entity]
+    zones: list[Entity]
 
 
 _STATES = TypeAdapter(list[Entity])
@@ -113,7 +115,7 @@ def _by_class(entities: list[Entity], device_class: str) -> list[Entity]:
 
 
 def candidates(entities: list[Entity]) -> Candidates:
-    """Octopus Energy's Home Mini sensors if there are any, else any sensor of the right kind."""
+    """Octopus Energy's Home Mini sensors if there are any, else any sensor of the right kind; every climate entity."""
 
     def octopus(suffix: str) -> list[Entity]:
         return [e for e in entities if e.entity_id.startswith(OCTOPUS) and e.entity_id.endswith(suffix)]
@@ -122,4 +124,15 @@ def candidates(entities: list[Entity]) -> Candidates:
         power=octopus("_current_demand") or _by_class(entities, "power"),
         energy=octopus("_current_accumulative_consumption") or _by_class(entities, "energy"),
         cost=octopus("_current_accumulative_cost") or _by_class(entities, "monetary"),
+        zones=[e for e in entities if e.entity_id.startswith("climate.")],
     )
+
+
+def zones_value(zones: list[Entity]) -> str:
+    """HA_ZONES: `Name=climate.x` in order, named as Home Assistant names them."""
+
+    def name(e: Entity) -> str:
+        raw = e.attributes.friendly_name or e.entity_id.removeprefix("climate.").replace("_", " ").capitalize()
+        return raw.replace(",", " ").replace("=", " ").strip()
+
+    return ",".join(f"{name(e)}={e.entity_id}" for e in zones)

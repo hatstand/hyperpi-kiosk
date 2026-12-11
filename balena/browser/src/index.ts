@@ -12,6 +12,8 @@
 // Config (window.KIOSK_CONFIG):
 //   KIOSK_PAGES        comma-separated pages to show, in index.html's order is kept;
 //                      default all: home,travel,tube,garage,weather,house,heating,energy
+//   KIOSK_HEATING_SOURCE  ha: one Heating page of Home Assistant's heating zones replaces
+//                      House and the Mill Heating page (kiosk-creds login homeassistant sets it)
 //   KIOSK_HOME_AFTER_S return to Home after this long without a touch (default 120, 0 = never)
 //   KIOSK_TUBE_LINES   Travel's two tube cells show its first and second lines
 (() => {
@@ -44,11 +46,13 @@
   interface Page { readonly name: string; readonly el: HTMLElement; readonly slots: Slot[]; readonly onlyWithIssues: boolean }
 
   const wanted = (config["KIOSK_PAGES"] ?? "").split(",").map(s => s.trim()).filter(Boolean);
+  const heating = config["KIOSK_HEATING_SOURCE"] === "ha" ? "ha" : "local";
   const pages: Page[] = [];
   for (const el of strip.querySelectorAll<HTMLElement>("section.page")) {
     const name = el.dataset["page"] ?? "";
     const onlyWithIssues = el.dataset["when"] === "issues";
-    if (!onlyWithIssues && wanted.length && !wanted.includes(name)) {
+    const source = el.dataset["heating"];
+    if ((source !== undefined && source !== heating) || (!onlyWithIssues && wanted.length && !wanted.includes(name))) {
       el.remove();
       continue;
     }

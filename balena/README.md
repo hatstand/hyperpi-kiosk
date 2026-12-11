@@ -315,6 +315,17 @@ today's kWh and cost below. Power turns amber when the meter hasn't reported for
 null while its entity is unavailable. A rejected token is `login_needed`; a deleted entity
 is `entity_missing`. Both say to run `kiosk-creds login homeassistant` again.
 
+### Home Assistant heating zones
+
+`HA_ZONES` lists Home Assistant climate entities (`Name=climate.x`, in display order) for the
+same `homeassistant` provider, which adds `zones` to `/homeassistant`: each zone's room
+temperature, target and whether it is heating. `kiosk-creds login homeassistant` lists your
+climate entities, writes `HA_ZONES`, and sets `KIOSK_HEATING_SOURCE=ha`. That swaps the House
+and Mill Heating pages for one Heating page with a row per zone (up to five): a green dot while
+it heats, the temperature in amber once a zone stops answering, and muted when its heating is
+off. Without `KIOSK_HEATING_SOURCE=ha`, the old pages stay. Zones that miss three polls in a
+row show on the warnings page (`zone_offline:<name>`).
+
 ## Build a flashable image
 
 ```sh

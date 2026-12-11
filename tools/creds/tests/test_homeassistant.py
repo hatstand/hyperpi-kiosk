@@ -20,6 +20,12 @@ STATES = [
     {"entity_id": "sensor.mill_power", "state": "300", "attributes": {"device_class": "power"}},
     {"entity_id": "sensor.other_power", "state": "5", "attributes": {"device_class": "power"}},
     {"entity_id": "light.hall", "state": "on"},
+    {
+        "entity_id": "climate.hall",
+        "state": "heat",
+        "attributes": {"friendly_name": "Hall", "current_temperature": 18.5},
+    },
+    {"entity_id": "climate.mill_kitchen", "state": "heat", "attributes": {"current_temperature": 20}},
 ]
 
 
@@ -67,7 +73,7 @@ def test_login_stores_url_token_and_entities(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(homeassistant, "tailnet_url", lambda _u: "http://100.101.1.2:8123")
     real = homeassistant.fetch_states
     monkeypatch.setattr(homeassistant, "fetch_states", lambda u, t: real(u, t, transport=ha()))
-    result = CliRunner().invoke(cli.app, ["login", "homeassistant", "--device", "kiosk"], input=f"\n{TOKEN}\n")
+    result = CliRunner().invoke(cli.app, ["login", "homeassistant", "--device", "kiosk"], input=f"\n{TOKEN}\n2,1\n")
     assert result.exit_code == 0, result.output
     assert TOKEN not in result.output
     rows = {r["name"]: r["value"] for r in fake.vars["device_service_environment_variable"]}
@@ -76,3 +82,5 @@ def test_login_stores_url_token_and_entities(monkeypatch: pytest.MonkeyPatch) ->
     assert rows["HA_POWER_ENTITY"] == f"{OCTO}current_demand"
     assert rows["HA_COST_ENTITY"] == f"{OCTO}current_accumulative_cost"
     assert "HA_TOKEN_ISSUED_AT" in rows
+    assert rows["HA_ZONES"] == "Mill kitchen=climate.mill_kitchen,Hall=climate.hall"
+    assert rows["KIOSK_HEATING_SOURCE"] == "ha"
