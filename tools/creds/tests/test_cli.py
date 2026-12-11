@@ -93,3 +93,15 @@ def test_status_shows_where_not_what(fake: FakeBalena, monkeypatch: pytest.Monke
     assert "fleet service:browser" in lines["PORSCHE_TOKEN"]
     assert "not set" in lines["WIRELESSTAG_TOKEN"]
     assert "device service:data, which doesn't read it" in lines["WIRELESSTAG_TOKEN"]
+
+
+def test_login_tailscale_checks_key_shape(fake: FakeBalena) -> None:
+    result = runner.invoke(cli.app, ["login", "tailscale", "--device", "kiosk"], input="tskey-api-x\n")
+    assert result.exit_code == 1
+    assert not fake.vars["device_service_environment_variable"]
+    key = "tskey-auth-kSECRET-abc"
+    result = runner.invoke(cli.app, ["login", "tailscale", "--device", "kiosk"], input=f"{key}\n")
+    assert result.exit_code == 0, result.output
+    assert key not in result.output
+    rows = fake.vars["device_service_environment_variable"]
+    assert [r["name"] for r in rows] == ["TAILSCALE_AUTHKEY"]

@@ -177,6 +177,19 @@ credential CLI on your own computer, for example
 `uv run --project tools/creds kiosk-creds login porsche`, and
 `kiosk-creds status` to see what's set. See [`tools/creds/README.md`](../tools/creds/README.md).
 
+### Tailscale
+
+Some sources, such as Home Assistant, are only reachable on your tailnet. `entrypoint.sh`
+runs `tailscaled` inside the kiosk container (not a container of its own, to save memory),
+in kernel mode with `GOMEMLIMIT=24MiB` (`TAILSCALE_GOMEMLIMIT` overrides it). It stays off
+until you run `kiosk-creds login tailscale`, which stores a one-off auth key in
+`TAILSCALE_AUTHKEY`. After the first login the node key lives in the `data` volume, so the
+auth key can expire. The node is called `TAILSCALE_HOSTNAME` (default: the balena device name).
+
+It runs with `--shields-up` (nothing on the tailnet can connect in) and `--accept-dns=false`
+(MagicDNS would otherwise answer every lookup the kiosk makes), so point providers at tailnet
+IPs (`tailscale ip -4 <host>` on your computer), not MagicDNS names.
+
 ### Health (`/health`)
 
 `/health` reports every provider's health for the kiosk's warnings page:

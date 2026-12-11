@@ -30,6 +30,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Static aarch64-musl binary cross-compiled on the dev machine or in CI (see ../build.sh).
 COPY touch/hyperpixel2r-touch /usr/local/bin/hyperpixel2r-touch
 COPY --from=data /kiosk-data /usr/local/bin/kiosk-data
+# Tailscale's static Go binaries from its official multi-arch image (started by
+# entrypoint.sh only once TAILSCALE_AUTHKEY is set).
+COPY --from=tailscale/tailscale:v1.106.4 /usr/local/bin/tailscaled /usr/local/bin/tailscale /usr/local/bin/
 COPY browser/www/ /srv/
 COPY --from=web /build/out/ /srv/
 COPY browser/entrypoint.sh /entrypoint.sh
