@@ -1,5 +1,5 @@
 // Health of the kiosk's data sources, for the warnings page and the warning chip.
-// The data sidecar serves the same shapes on GET /health (balena/data/health.py);
+// The data sidecar serves the same shapes on GET /health (balena/data/src/health.rs);
 // window.KioskHealth (src/health.ts) merges that with sources the page fetches itself.
 
 /** "soon": degraded or failing on and off. "needs_you": broken until someone acts. */
@@ -28,7 +28,7 @@ interface KioskIssue {
 /** An issue as a source reports it; KioskHealth adds `since`. */
 type KioskIssueInput = Omit<KioskIssue, "since">;
 
-/** Mirrors SourceHealth in balena/data/health.py; the sidecar leaves out null fields. */
+/** Mirrors SourceHealth in balena/data/src/health.rs; the sidecar leaves out null fields. */
 interface KioskSourceHealth {
   readonly source: string;
   readonly label: string;

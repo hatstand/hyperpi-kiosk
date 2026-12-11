@@ -1,4 +1,4 @@
-// The data sidecar's /porsche state (balena/data/providers/porsche.py).
+// The data sidecar's /porsche state (balena/data/src/porsche.rs).
 // "status" and "checked_at" come from the sidecar; the rest only when status is "ok".
 
 interface PorscheState {
