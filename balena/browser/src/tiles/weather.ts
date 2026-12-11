@@ -35,12 +35,15 @@ interface KioskTileRegistry {
   type Description = readonly [string, string, IconName];
   interface Hour { t: Date; temp: number | null; pop: number }
   interface Located { lat: number; lon: number; issue: KioskIssueInput | null }
-  type ZoneRenderer = (c: WeatherSettings, data: OpenMeteoForecast | null, stale: Date | null) => string;
+  /** data is null until the first forecast arrives; failing says the last attempt failed. */
+  type ZoneRenderer = (c: WeatherSettings, data: OpenMeteoForecast | null, stale: Date | null, failing: boolean) => string;
 
   const API = "https://api.open-meteo.com/v1/forecast";
   const GEO_API = "https://geocoding-api.open-meteo.com/v1/search";
   const GEO_CACHE_PREFIX = "kiosk.weather.geo:";
   const REFRESH_MS = 10 * 60_000;
+  const RETRY_MS = 60_000;          // after a failed fetch, try again this soon
+  const FETCH_TIMEOUT_MS = 30_000;  // a request that hangs longer counts as failed
   const STALE_AFTER_MS = 45 * 60_000;
   const HOURS = 4;            // hourly cells on the hero (weather.css lays out 4)
   const BAR_PX = 22;          // rain bar box height, as in weather.css
@@ -79,7 +82,7 @@ interface KioskTileRegistry {
     const [name = "", ...rest] = query.split(",").map(p => p.trim());
     const qualifiers = rest.filter(Boolean).map(q => q.toLowerCase());
     const q = new URLSearchParams({ name, count: "100", language: "en", format: "json" });
-    const r = await fetch(`${GEO_API}?${q}`, { cache: "no-store" });
+    const r = await fetch(`${GEO_API}?${q}`, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!r.ok) throw new Error(`geocoding ${r.status}`);
     const found = matching((await r.json() as OpenMeteoGeocoding).results ?? [], qualifiers);
     const fix: KioskFix = {
@@ -181,7 +184,7 @@ interface KioskTileRegistry {
       hourly: "temperature_2m,precipitation_probability",
       daily: "temperature_2m_max,temperature_2m_min",
     });
-    const r = await fetch(`${API}?${q}`, { cache: "no-store" });
+    const r = await fetch(`${API}?${q}`, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!r.ok) throw new Error(`open-meteo ${r.status}`);
     return await r.json() as OpenMeteoForecast;
   }
@@ -220,8 +223,8 @@ interface KioskTileRegistry {
 
   // Each zone returns an HTML string; mount() only writes it when it changes.
   const ZONES: Record<KioskZone, ZoneRenderer> = {
-    hero(c, data, stale) {
-      if (!data) return `<div class="line muted">Loading weather…</div>`;
+    hero(c, data, stale, failing) {
+      if (!data) return `<div class="line muted">${failing ? "Weather unavailable, retrying…" : "Loading weather…"}</div>`;
       const now = Date.now();
       const cur = data.current;
       const [label, , ic] = describe(cur.weather_code, cur.is_day === 1);
@@ -270,15 +273,60 @@ interface KioskTileRegistry {
     return reporter;
   }
 
+  // --- One forecast per place, shared by every mounted zone --------------------
+  // The Home cap mounts at boot and the Weather page's hero only when its page first
+  // comes near, so the hero draws the cap's forecast straight away instead of
+  // starting its own fetch, and both go stale (or recover) together.
+  interface Poller {
+    data: OpenMeteoForecast | null;
+    lastOk: number;
+    failing: boolean;
+    busy: boolean;
+    timer: number | undefined;
+    readonly listeners: Set<() => void>;
+  }
+  const pollers = new Map<string, Poller>();
+
+  function poller(c: WeatherSettings): Poller {
+    const key = c.query ?? "";
+    let p = pollers.get(key);
+    if (!p) pollers.set(key, p = { data: null, lastOk: 0, failing: false, busy: false, timer: undefined, listeners: new Set() });
+    return p;
+  }
+
+  /** Fetch now (unless a fetch is already running), then again in REFRESH_MS, or RETRY_MS after a failure. */
+  async function load(p: Poller, c: WeatherSettings): Promise<void> {
+    if (p.busy) return;
+    p.busy = true;
+    clearTimeout(p.timer);
+    let next = REFRESH_MS;
+    try {
+      p.data = await fetchWeather(await locate(c));
+      p.lastOk = Date.now();
+      p.failing = false;
+      health()?.ok();
+    } catch (e: unknown) {
+      console.warn("weather fetch failed", e);   // keep showing the last good data
+      health()?.failed(e instanceof Error && /^(open-meteo|geocoding) \d+$/.test(e.message) ? e.message : "Open-Meteo unreachable");
+      p.failing = true;
+      next = RETRY_MS;
+    } finally {
+      p.busy = false;
+    }
+    if (p.listeners.size > 0) p.timer = setTimeout(() => void load(p, c), next);
+    p.listeners.forEach(fn => fn());
+  }
+
   function mount(el: HTMLElement, ctx: KioskTileContext): KioskTileHandle {
     el.classList.add("weather-tile", "z-" + ctx.zone);
     const render = ZONES[ctx.zone];
     const c = settings(ctx.config);
-    let data: OpenMeteoForecast | null = null, lastOk = 0, visible = true, html = "";
+    const p = poller(c);
+    let visible = true, html = "";
     function draw(): void {
       if (!visible) return;
-      const stale = lastOk && Date.now() - lastOk > STALE_AFTER_MS ? new Date(lastOk) : null;
-      const next = render(c, data, stale);
+      const stale = p.lastOk && Date.now() - p.lastOk > STALE_AFTER_MS ? new Date(p.lastOk) : null;
+      const next = render(c, p.data, stale, p.failing);
       if (next === html) return;
       el.innerHTML = next;
       html = next;
@@ -288,24 +336,21 @@ interface KioskTileRegistry {
         bar.style.height = `${Math.max(2, Math.round(BAR_PX * pop / 100))}px`;
       });
     }
-    async function refresh(): Promise<void> {
-      try {
-        data = await fetchWeather(await locate(c));
-        lastOk = Date.now();
-        health()?.ok();
-      } catch (e) {
-        console.warn("weather fetch failed", e);   // keep showing the last good data
-        health()?.failed(e instanceof Error && /^(open-meteo|geocoding) \d+$/.test(e.message) ? e.message : "Open-Meteo unreachable");
-      }
-      draw();
-    }
+    const first = p.listeners.size === 0;
+    p.listeners.add(draw);
     draw();
-    void refresh();
-    const timers = [setInterval(() => void refresh(), REFRESH_MS), setInterval(draw, 60_000)];
+    if (first || !p.data) void load(p, c);
+    const ticker = setInterval(draw, 60_000);   // flips to "stale" without a fetch
     return {
-      refresh() { void refresh(); },
+      refresh() { void load(p, c); },
       setVisible(v) { visible = !!v; draw(); },
-      unmount() { timers.forEach(clearInterval); el.innerHTML = ""; html = ""; },
+      unmount() {
+        clearInterval(ticker);
+        p.listeners.delete(draw);
+        if (p.listeners.size === 0) clearTimeout(p.timer);
+        el.innerHTML = "";
+        html = "";
+      },
     };
   }
 
