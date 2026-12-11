@@ -18,6 +18,12 @@
 //! every refresh, so the latest token is kept in the data volume
 //! (`porsche/token.json`, beside `seed.sha256`, the hash of the PORSCHE_TOKEN it
 //! started from). A new PORSCHE_TOKEN value wins over the saved token.
+//!
+//! The car's front-view picture (the transparent studio render in its own
+//! colour that the My Porsche app shows) is fetched once, kept in the data
+//! volume (`porsche/picture.*`) and served at `/porsche/picture`. It is fetched
+//! again when the VIN changes or the copy is a month old. The state's `picture`
+//! is its URL path with a version, or null until a copy exists.
 
 use std::fs;
 use std::io::Write;
@@ -33,7 +39,9 @@ use sha2::{Digest, Sha256};
 use ureq::Agent;
 use ureq::http::Response;
 
-use crate::provider::{Fix, PollError, Provider, ProviderError, Severity, State, data_dir, env};
+use crate::provider::{
+    File, Fix, PollError, Provider, ProviderError, Severity, State, data_dir, env, http_failure,
+};
 
 const TOKEN_URL: &str = "https://identity.porsche.com/oauth/token";
 const API_BASE_URL: &str = "https://api.ppa.porsche.com/app";
@@ -61,6 +69,15 @@ const MEASUREMENTS: &[&str] = &[
     "LOCK_STATE_VEHICLE",
     "RANGE",
 ];
+
+/// The picture: which view, at what size (the renderer scales to fit).
+const PICTURE_VIEW: &str = "frontView";
+const PICTURE_SIZE: &[(&str, &str)] = &[("width", "400"), ("height", "225"), ("format", "png")];
+/// Fetch the picture again after this long, in case Porsche re-renders it.
+const PICTURE_MAX_AGE_S: i64 = 30 * 86_400;
+/// After a failed picture fetch, wait this long before the next try.
+const PICTURE_RETRY_S: i64 = 6 * 3600;
+const PICTURE_MAX_BYTES: u64 = 4 << 20;
 
 type Token = Map<String, Value>;
 
@@ -238,6 +255,90 @@ impl Porsche {
         }
     }
 
+    /// The cached picture's details, if there is a copy.
+    fn picture_meta(&self) -> Option<Map<String, Value>> {
+        let text = fs::read_to_string(self.dir.join("picture.json")).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    /// The state's `picture` field: the served path, versioned by fetch time.
+    /// Fetches the picture first when there's no current copy for this car;
+    /// a failure there never fails the poll.
+    fn picture(&self, agent: &Agent, token: &mut Token, vin: &str) -> Value {
+        let now = Utc::now().timestamp();
+        let meta = self.picture_meta();
+        let field = |m: &Map<String, Value>, k: &str| m.get(k).and_then(Value::as_i64);
+        let current = meta.as_ref().filter(|m| {
+            m.get("vin").and_then(Value::as_str) == Some(vin)
+                && field(m, "fetched_at").is_some_and(|t| now - t < PICTURE_MAX_AGE_S)
+        });
+        let tried_recently = meta
+            .as_ref()
+            .and_then(|m| field(m, "failed_at"))
+            .is_some_and(|t| now - t < PICTURE_RETRY_S);
+        if current.is_none()
+            && !tried_recently
+            && let Err(kind) = self.fetch_picture(agent, token, vin, now)
+        {
+            eprintln!("data: porsche: picture fetch failed ({kind})");
+            // Keep any older copy; note the failure so we don't retry every poll.
+            let mut m = meta.clone().unwrap_or_default();
+            m.insert("failed_at".to_owned(), Value::from(now));
+            if let Ok(text) = serde_json::to_string(&m) {
+                let _ = write_private(&self.dir.join("picture.json"), &text);
+            }
+        }
+        match self.picture_meta() {
+            Some(m) if self.dir.join("picture.img").exists() => field(&m, "fetched_at")
+                .map_or(Value::Null, |t| {
+                    Value::from(format!("/porsche/picture?v={t}"))
+                }),
+            _ => Value::Null,
+        }
+    }
+
+    fn fetch_picture(
+        &self,
+        agent: &Agent,
+        token: &mut Token,
+        vin: &str,
+        now: i64,
+    ) -> Result<(), String> {
+        let pictures = Self::get(
+            agent,
+            token,
+            &format!("/connect/v1/vehicles/{vin}/pictures"),
+        )
+        .map_err(|e| match e {
+            PollError::Failed(kind) => kind,
+            PollError::Known(e) => e.status,
+        })?;
+        let url = picture_url(&pictures, PICTURE_VIEW).ok_or("NoFrontView")?;
+        let mut resp = agent
+            .get(&url)
+            .header("User-Agent", USER_AGENT)
+            .call()
+            .map_err(|e| http_failure(&e))?;
+        let code = resp.status().as_u16();
+        if code >= 400 {
+            return Err(format!("PictureHttp{code}"));
+        }
+        let bytes = resp
+            .body_mut()
+            .with_config()
+            .limit(PICTURE_MAX_BYTES)
+            .read_to_vec()
+            .map_err(|e| http_failure(&e))?;
+        let content_type = image_type(&bytes).ok_or("NotAnImage")?;
+        fs::write(self.dir.join("picture.tmp"), &bytes)
+            .map_err(|e| format!("Io({:?})", e.kind()))?;
+        fs::rename(self.dir.join("picture.tmp"), self.dir.join("picture.img"))
+            .map_err(|e| format!("Io({:?})", e.kind()))?;
+        let meta = json!({"vin": vin, "view": PICTURE_VIEW, "content_type": content_type, "fetched_at": now});
+        write_private(&self.dir.join("picture.json"), &meta.to_string())
+            .map_err(|e| format!("Io({:?})", e.kind()))
+    }
+
     fn poll_with(&self, agent: &Agent, token: &mut Token) -> Result<State, PollError> {
         // Refresh here, before any call, so a dead refresh token shows as
         // login_needed rather than a failed request.
@@ -274,7 +375,54 @@ impl Porsche {
             token,
             &format!("/connect/v1/vehicles/{vin}?{}", query.join("&")),
         )?;
-        Ok(car_state(car, &status))
+        let mut state = car_state(car, &status);
+        state.insert("picture".to_owned(), self.picture(agent, token, vin));
+        Ok(state)
+    }
+}
+
+/// The transparent studio render of `view` from a /pictures response (a list
+/// of `{view, url, whiteRoomAlphaUrl}`), sized for the kiosk. Falls back to
+/// the plain `url` when there's no transparent one.
+fn picture_url(pictures: &Value, view: &str) -> Option<String> {
+    let p = pictures
+        .as_array()?
+        .iter()
+        .find(|p| p.get("view").and_then(Value::as_str) == Some(view))?;
+    let url = ["whiteRoomAlphaUrl", "url"].iter().find_map(|k| {
+        p.get(*k)
+            .and_then(Value::as_str)
+            .filter(|u| u.starts_with("https://"))
+    })?;
+    Some(with_size(url))
+}
+
+/// `url` with our size parameters in place of any it already has.
+fn with_size(url: &str) -> String {
+    let (base, query) = url.split_once('?').unwrap_or((url, ""));
+    let mut params: Vec<String> = query
+        .split('&')
+        .filter(|kv| !kv.is_empty())
+        .filter(|kv| {
+            let key = kv.split('=').next().unwrap_or("");
+            !PICTURE_SIZE.iter().any(|(k, _)| *k == key)
+        })
+        .map(str::to_owned)
+        .collect();
+    params.extend(PICTURE_SIZE.iter().map(|(k, v)| format!("{k}={v}")));
+    format!("{base}?{}", params.join("&"))
+}
+
+/// The content type of PNG, JPEG or WebP bytes.
+fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
     }
 }
 
@@ -449,6 +597,18 @@ impl Provider for Porsche {
         }
         result
     }
+
+    fn file(&self, file: &str) -> Option<File> {
+        if file != "picture" {
+            return None;
+        }
+        let bytes = fs::read(self.dir.join("picture.img")).ok()?;
+        let content_type = image_type(&bytes)?;
+        Some(File {
+            content_type,
+            bytes,
+        })
+    }
 }
 
 pub fn create() -> Result<Option<Porsche>, String> {
@@ -561,6 +721,38 @@ mod tests {
         );
         let n = normalise(t(json!({"expires_in": 3600})), 1000);
         assert_eq!(n["expires_at"], 4600);
+    }
+
+    #[test]
+    fn picture_url_prefers_transparent_front_view() {
+        let pictures = json!([
+            {"view": "sideView", "url": "https://img.example/side.png", "whiteRoomAlphaUrl": "https://img.example/side-a.png"},
+            {"view": "frontView", "url": "https://img.example/front.png", "whiteRoomAlphaUrl": "https://img.example/front-a.png?width=1920&bg=none"},
+        ]);
+        assert_eq!(
+            picture_url(&pictures, "frontView").as_deref(),
+            Some("https://img.example/front-a.png?bg=none&width=400&height=225&format=png")
+        );
+        let plain = json!([{"view": "frontView", "url": "https://img.example/front.png"}]);
+        assert_eq!(
+            picture_url(&plain, "frontView").as_deref(),
+            Some("https://img.example/front.png?width=400&height=225&format=png")
+        );
+        assert_eq!(picture_url(&json!([]), "frontView"), None);
+        assert_eq!(
+            picture_url(
+                &json!([{"view": "frontView", "url": "http://x/y"}]),
+                "frontView"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn image_types() {
+        assert_eq!(image_type(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+        assert_eq!(image_type(&[0xff, 0xd8, 0xff, 0xe0]), Some("image/jpeg"));
+        assert_eq!(image_type(b"<html>"), None);
     }
 
     #[test]

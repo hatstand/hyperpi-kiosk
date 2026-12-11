@@ -9,6 +9,8 @@
 //! GET http://127.0.0.1:8081/            -> {"providers": [names]}
 //! GET http://127.0.0.1:8081/<provider>  -> the provider's latest state
 //! GET http://127.0.0.1:8081/health      -> every provider's health (see health.rs)
+//! GET http://127.0.0.1:8081/<provider>/<file> -> a file the provider serves,
+//!                                        such as the Taycan's picture
 //! ```
 //!
 //! A provider's state always has "status" ("starting", "ok", or a provider
@@ -41,7 +43,7 @@ use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use serde_json::{Value, json};
 
 use crate::health::{HealthReport, Tracker};
-use crate::provider::{PollError, PollRecord, Provider, State, iso};
+use crate::provider::{File, PollError, PollRecord, Provider, State, iso};
 
 /// Seconds to read a request before giving up on the client.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -99,22 +101,79 @@ impl Sidecar {
         }
     }
 
-    fn respond(&mut self, method: &str, path: &str) -> (u16, &'static str, Vec<u8>) {
+    fn respond(&mut self, method: &str, path: &str) -> Reply {
         if method != "GET" {
-            return (405, "Method Not Allowed", Vec::new());
+            return Reply::status(405, "Method Not Allowed");
         }
-        let name = path.split('?').next().unwrap_or("").trim_matches('/');
+        let path = path.split('?').next().unwrap_or("").trim_matches('/');
+        let (name, file) = path.split_once('/').unwrap_or((path, ""));
         let body = if name.is_empty() {
             let names: Vec<&str> = self.entries.keys().copied().collect();
             json!({ "providers": names }).to_string()
-        } else if name == "health" {
+        } else if name == "health" && file.is_empty() {
             serde_json::to_string(&self.health()).unwrap_or_default()
         } else if let Some(e) = self.entries.get(name) {
+            if !file.is_empty() {
+                // Read outside the lock: the caller does it.
+                return Reply::File(Arc::clone(&e.provider), file.to_owned());
+            }
             Value::Object(e.state.clone()).to_string()
         } else {
-            return (404, "Not Found", Vec::new());
+            return Reply::status(404, "Not Found");
         };
-        (200, "OK", body.into_bytes())
+        Reply::Body {
+            code: 200,
+            reason: "OK",
+            content_type: "application/json",
+            cache: "no-store",
+            body: body.into_bytes(),
+        }
+    }
+}
+
+/// What to send back for one request.
+enum Reply {
+    Body {
+        code: u16,
+        reason: &'static str,
+        content_type: &'static str,
+        cache: &'static str,
+        body: Vec<u8>,
+    },
+    /// A provider's file, read once the server lock is released.
+    File(Arc<dyn Provider>, String),
+}
+
+impl Reply {
+    fn status(code: u16, reason: &'static str) -> Self {
+        Reply::Body {
+            code,
+            reason,
+            content_type: "application/json",
+            cache: "no-store",
+            body: Vec::new(),
+        }
+    }
+
+    /// Resolve a file reply into a body.
+    fn resolve(self) -> Self {
+        let Reply::File(provider, file) = self else {
+            return self;
+        };
+        match provider.file(&file) {
+            // Files are addressed by a versioned URL, so the browser may keep them.
+            Some(File {
+                content_type,
+                bytes,
+            }) => Reply::Body {
+                code: 200,
+                reason: "OK",
+                content_type,
+                cache: "max-age=86400",
+                body: bytes,
+            },
+            None => Reply::status(404, "Not Found"),
+        }
     }
 }
 
@@ -203,11 +262,23 @@ fn handle(shared: &Shared, stream: TcpStream) -> std::io::Result<()> {
     let mut parts = request_line.split_whitespace();
     let method = parts.next().unwrap_or("");
     let path = parts.next().unwrap_or("");
-    let (code, reason, body) = lock(shared).respond(method, path);
+    // Two statements, so the lock is released before a file is read.
+    let reply = lock(shared).respond(method, path);
+    let reply = reply.resolve();
+    let Reply::Body {
+        code,
+        reason,
+        content_type,
+        cache,
+        body,
+    } = reply
+    else {
+        return Ok(());
+    };
     let head = format!(
         "HTTP/1.0 {code} {reason}\r\n\
-         Content-Type: application/json\r\n\
-         Cache-Control: no-store\r\n\
+         Content-Type: {content_type}\r\n\
+         Cache-Control: {cache}\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Content-Length: {}\r\n\
          Connection: close\r\n\r\n",
