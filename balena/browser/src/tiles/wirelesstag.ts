@@ -35,21 +35,23 @@
     return h >= 24 ? `${Math.floor(h / 24)}d ago` : `${Math.max(h, 1)}h ago`;
   }
 
-  function cell(tag: WirelessTagReading, now: number): string {
+  function cell(tag: WirelessTagReading, now: number, units: KioskUnitFormatter): string {
     const extra = isStale(tag, now) ? `<span class="age">${age(tag, now)}</span>`
       : tag.humidity == null ? "" : `<span class="hum">${tag.humidity}%</span>`;
-    const value = tag.temp_c == null ? "--" : tag.temp_c.toFixed(1);
+    const value = units.temp(tag.temp_c, 1);
     return `<div class="cell"><div class="name">${esc(tag.name)}</div>` +
       `<div class="row"><span class="temp">${value}<span class="unit">°</span></span>${extra}</div></div>`;
   }
 
-  function glance(tag: WirelessTagReading, now: number): string {
-    const value = tag.temp_c == null ? "--" : `${tag.temp_c.toFixed(1)}°`;
+  function glance(tag: WirelessTagReading, now: number, units: KioskUnitFormatter): string {
+    const value = `${units.temp(tag.temp_c, 1)}°`;
     return `<span class="glance${isStale(tag, now) ? " stale" : ""}"><span class="glance-name">${esc(tag.name)}</span><b>${value}</b></span>`;
   }
 
   // state: undefined = not fetched yet, null = sidecar unreachable.
-  function render(state: WirelessTagState | null | undefined, zone: KioskZone): { cls: string; html: string } {
+  function render(
+    state: WirelessTagState | null | undefined, zone: KioskZone, units: KioskUnitFormatter,
+  ): { cls: string; html: string } {
     const tags = (state?.tags ?? []).slice(0, LIMIT[zone]);
     if (!tags.length) {
       let msg = "Loading…";
@@ -59,13 +61,14 @@
       return { cls: zone === "hero" ? "n1 c1" : "", html: `<div class="msg">${msg}</div>` };
     }
     const now = Date.now();
-    if (zone === "cap") return { cls: "", html: tags.map(t => glance(t, now)).join("") };
+    if (zone === "cap") return { cls: "", html: tags.map(t => glance(t, now, units)).join("") };
     const cls = zone === "hero" ? `n${tags.length} c${tags.length <= 2 ? tags.length : Math.min(Math.ceil(tags.length / 2), 3)}` : "";
-    return { cls, html: tags.map(t => cell(t, now)).join("") };
+    return { cls, html: tags.map(t => cell(t, now, units)).join("") };
   }
 
   function mount(el: HTMLElement, ctx: KioskTileContext): Required<KioskTileHandle> {
     const zone = ctx.zone;
+    const units = window.KioskUnits.of(ctx.config);
     const box = document.createElement("div");
     el.appendChild(box);
     let visible = true;
@@ -73,7 +76,7 @@
     let latest: WirelessTagState | null | undefined;
 
     function draw(): void {
-      const { cls, html } = render(latest, zone);
+      const { cls, html } = render(latest, zone, units);
       const key = cls + html;
       if (key === last) return; // touch the DOM only when something changed
       last = key;

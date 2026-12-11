@@ -22,7 +22,6 @@
   const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   const esc = (s: string): string => s.replace(/[&<>"]/g, ch => ESCAPES[ch] ?? ch);
 
-  const num = (v: number | null, digits: number): string => (v == null ? "--" : v.toFixed(digits));
   const heating = (h: MillHeater): boolean => h.mode !== "Off" && !h.open_window && (h.power_w ?? 0) > 0;
 
   /** What the heater is doing: the watts while heating, else why not. */
@@ -34,7 +33,7 @@
   }
 
   const staleCls = (h: MillHeater): string => (h.ok ? "" : " stale");
-  const temp = (h: MillHeater): string => `${num(h.temp_c, 1)}<span class="unit">°</span>`;
+  const temp = (h: MillHeater, u: KioskUnitFormatter): string => `${u.temp(h.temp_c, 1)}<span class="unit">°</span>`;
   const dot = (h: MillHeater): string => `<span class="heat-dot${heating(h) ? " on" : ""}"></span>`;
 
   function message(state: MillState | null | undefined): string {
@@ -44,43 +43,44 @@
     return "No heaters";
   }
 
-  function row(h: MillHeater): string {
+  function row(h: MillHeater, u: KioskUnitFormatter): string {
     const act = activity(h);
     return `<div class="cell row"><div class="side"><div class="name">${esc(h.name)}</div>` +
-      `<div class="value${staleCls(h)}">${temp(h)}</div></div>` +
-      `<div class="side right"><div class="name">Set ${num(h.set_temp_c, 0)}°</div>` +
+      `<div class="value${staleCls(h)}">${temp(h, u)}</div></div>` +
+      `<div class="side right"><div class="name">Set ${u.temp(h.set_temp_c)}°</div>` +
       `<div class="value ${act.cls}${staleCls(h)}">${act.html}</div></div></div>`;
   }
 
-  function tempCell(h: MillHeater): string {
+  function tempCell(h: MillHeater, u: KioskUnitFormatter): string {
     return `<div class="cell"><div class="name">${dot(h)}<span class="label">${esc(h.name)}</span></div>` +
-      `<div class="value${staleCls(h)}">${temp(h)}</div></div>`;
+      `<div class="value${staleCls(h)}">${temp(h, u)}</div></div>`;
   }
 
-  function powerCell(h: MillHeater): string {
+  function powerCell(h: MillHeater, u: KioskUnitFormatter): string {
     const act = activity(h);
-    return `<div class="cell"><div class="name">Set ${num(h.set_temp_c, 0)}°</div>` +
+    return `<div class="cell"><div class="name">Set ${u.temp(h.set_temp_c)}°</div>` +
       `<div class="value ${act.cls}${staleCls(h)}">${act.html}</div></div>`;
   }
 
-  function glance(h: MillHeater): string {
+  function glance(h: MillHeater, u: KioskUnitFormatter): string {
     const act = activity(h);
-    return `<span class="glance-name">${esc(h.name)}</span><b class="${staleCls(h).trim()}">${num(h.temp_c, 1)}°</b>` +
+    return `<span class="glance-name">${esc(h.name)}</span><b class="${staleCls(h).trim()}">${u.temp(h.temp_c, 1)}°</b>` +
       `<span class="${act.cls}">${act.html}</span>`;
   }
 
   // state: undefined = not fetched yet, null = sidecar unreachable.
-  function render(state: MillState | null | undefined, zone: KioskZone, second: boolean): string {
+  function render(state: MillState | null | undefined, zone: KioskZone, second: boolean, u: KioskUnitFormatter): string {
     const [first, next] = state?.heaters ?? [];
     if (!first) return `<div class="msg">${message(state)}</div>`;
-    if (zone === "hero") return (state?.heaters ?? []).slice(0, HERO_ROWS).map(row).join("");
-    if (zone !== "pair") return glance(first);
-    if (!second) return tempCell(first);
-    return next ? tempCell(next) : powerCell(first);
+    if (zone === "hero") return (state?.heaters ?? []).slice(0, HERO_ROWS).map(h => row(h, u)).join("");
+    if (zone !== "pair") return glance(first, u);
+    if (!second) return tempCell(first, u);
+    return next ? tempCell(next, u) : powerCell(first, u);
   }
 
   function mount(el: HTMLElement, ctx: KioskTileContext): Required<KioskTileHandle> {
     const second = el.dataset["variant"] === "second";
+    const units = window.KioskUnits.of(ctx.config);
     const box = document.createElement("div");
     box.className = `mill-tile z-${ctx.zone === "pair" || ctx.zone === "hero" ? ctx.zone : "cap"}`;
     el.appendChild(box);
@@ -89,7 +89,7 @@
     let latest: MillState | null | undefined;
 
     function draw(): void {
-      const html = render(latest, ctx.zone, second);
+      const html = render(latest, ctx.zone, second, units);
       if (html === last) return; // touch the DOM only when something changed
       last = html;
       box.innerHTML = html;
