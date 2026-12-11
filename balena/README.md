@@ -238,6 +238,13 @@ and `browser/www/taycan.html` previews it. The dashboard shows it on Home (pair)
 Garage (hero). The tile also sends `kiosk:value` events (`taycan.battery`), which
 drive Garage's bezel ring.
 
+The Garage hero also shows the car's front-view picture: the transparent studio render
+in your car's colour that the My Porsche app uses (`/connect/v1/vehicles/<VIN>/pictures`,
+`frontView.whiteRoomAlphaUrl`). The data server fetches it once, keeps it in the `data`
+volume (`porsche/picture.*`), refetches it monthly or when the VIN changes, and serves
+it at `http://127.0.0.1:8081/porsche/picture`. `/porsche`'s `picture` field is that path
+with a version, or null until there's a copy.
+
 The service keeps the rotated token in the `data` volume. If `/porsche` reports
 `login_needed`, run `kiosk-creds login porsche` again.
 

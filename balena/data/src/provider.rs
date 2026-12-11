@@ -190,6 +190,18 @@ pub trait Provider: Send + Sync {
     fn health(&self, _record: &PollRecord) -> Vec<Issue> {
         Vec::new()
     }
+    /// A file the provider serves at `/<name>/<file>`, such as a cached
+    /// picture: its content type and bytes. Called from the HTTP thread, so
+    /// read it from the data volume, no network calls.
+    fn file(&self, _file: &str) -> Option<File> {
+        None
+    }
+}
+
+/// A file served by a provider (see `Provider::file`).
+pub struct File {
+    pub content_type: &'static str,
+    pub bytes: Vec<u8>,
 }
 
 /// Where providers keep files across restarts: the `data` volume.

@@ -10,6 +10,9 @@
 //   KIOSK_DATA_URL     sidecar base URL, default http://127.0.0.1:8081
 //   KIOSK_TAYCAN_NAME  label, default the car's name from Porsche, else "Taycan"
 //
+// The hero shows the car's front-view picture (cached and served by the
+// sidecar) beside the number once the sidecar has a copy.
+//
 // Styles: www/tiles/taycan.css (with css/tokens.css). A page that mounts this
 // tile links both. Pi Zero 2: DOM writes only on change.
 (() => {
@@ -133,10 +136,17 @@
         // Big number, range, charging; the age only once it's worth a look.
         const old = unreachable || (r.updated_at !== undefined && r.updated_at !== null
           && Date.now() - Date.parse(r.updated_at) > OLD_AFTER_MS);
-        return `<div class="pct ${pctClass(r)}">${pct}<span class="unit">%</span></div>
-          ${range ? `<div class="line sec">${range} range</div>` : ""}
-          ${chg ? `<div class="line">${chg}</div>` : ""}
-          ${old ? `<div class="note line">${updatedNote(r)}</div>` : ""}`;
+        const lines = [
+          range ? `<div class="line sec">${range} range</div>` : "",
+          chg ? `<div class="line">${chg}</div>` : "",
+          old ? `<div class="note line">${updatedNote(r)}</div>` : "",
+        ].filter(Boolean);
+        const number = `<div class="pct ${pctClass(r)}">${pct}<span class="unit">%</span></div>`;
+        if (!r.picture) return number + lines.join("");
+        // With the car's picture beside the number there's room for two lines under them.
+        const beside = `<div class="pct beside ${pctClass(r)}">${pct}<span class="unit">%</span></div>`;
+        return `<div class="row"><img class="car" src="${esc(base + r.picture)}" alt="">${beside}</div>
+          ${lines.slice(0, 2).join("")}`;
       }
 
       function render(): void {
