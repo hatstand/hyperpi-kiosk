@@ -203,13 +203,24 @@
     const t = touch;
     touch = null;
     if (!t.dragging) return;
-    swallowClick = true;           // the swipe's pointerup mustn't also tap a tile
-    const dx = cancelled ? 0 : e.clientX - t.x;
+    // The swipe's pointerup mustn't also tap a tile. If no click follows (it
+    // usually doesn't after a drag), stop swallowing so the next tap still works.
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 400);
+    // A cancelled touch is judged where it last was, like a release there: WebKit
+    // can cancel a fast or long swipe (one that runs off the glass, say) part way,
+    // and treating that as "no swipe" snapped the page back. The touch-up itself
+    // carries no new position (the controller just reports the finger gone), so the
+    // last move is as good as the pointerup's own coordinates.
+    const last = t.trail[t.trail.length - 1]!;
+    const endX = cancelled ? last.x : e.clientX;
+    const endT = cancelled ? last.t : e.timeStamp;
+    const dx = endX - t.x;
     // Speed over the last FLICK_WINDOW_MS, not since the finger landed: a swipe
     // that starts slowly and ends fast is still a flick.
     const from = t.trail[0]!;
-    const v = cancelled ? 0 : (e.clientX - from.x) / Math.max(1, e.timeStamp - from.t);
-    const quick = e.timeStamp - t.t <= QUICK_SWIPE_MS && Math.abs(dx) >= QUICK_SWIPE_PX;
+    const v = (endX - from.x) / Math.max(1, endT - from.t);
+    const quick = endT - t.t <= QUICK_SWIPE_MS && Math.abs(dx) >= QUICK_SWIPE_PX;
     const turn = Math.abs(dx) > W / 4 || Math.abs(v) > FLICK_PX_PER_MS || quick;
     // Direction from where the finger ended up, so a flick back the other way cancels.
     const step = !turn || dx === 0 || (Math.abs(v) > FLICK_PX_PER_MS && Math.sign(v) !== Math.sign(dx)) ? 0 : dx < 0 ? 1 : -1;
@@ -219,6 +230,9 @@
   }
   pager.addEventListener("pointerup", e => release(e, false));
   pager.addEventListener("pointercancel", e => release(e, true));
+  // Belt and braces with touch-action: none: never let the browser take a swipe
+  // as a pan (which is what cancels the pointer). Only touchmove, so taps still click.
+  pager.addEventListener("touchmove", e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   pager.addEventListener("click", e => {
     if (swallowClick) {
