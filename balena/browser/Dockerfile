@@ -24,7 +24,7 @@ RUN cargo build --release --locked && cp target/release/kiosk-data /kiosk-data
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        cog libgles2 libgl1-mesa-dri libegl-mesa0 udev ca-certificates fonts-dejavu-core \
+        cog libgles2 libgl1-mesa-dri libegl-mesa0 udev ca-certificates fonts-dejavu-core socat \
         libssl3t64 kmod \
     && rm -rf /var/lib/apt/lists/*
 # Static aarch64-musl binary cross-compiled on the dev machine or in CI (see ../build.sh).

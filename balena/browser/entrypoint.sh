@@ -52,6 +52,21 @@ udevadm settle --timeout=10
     echo "};"
 } > /srv/config.js
 
+# balenaOS leaves plymouthd (the boot splash) running for good, drawing to the
+# framebuffer and costing ~5% of a core. Once cog has the screen, ask it to quit,
+# keeping its last frame (--retain-splash) so nothing flashes. That's plymouth's
+# QUIT request on its abstract socket, which host networking lets us reach:
+# "Q", then \002, the argument's length with its NUL (2), and the argument \001.
+# plymouthd answers \006 (ACK).
+(
+    sleep 30
+    if printf 'Q\002\002\001\000' | socat -t 5 - ABSTRACT-CONNECT:/org/freedesktop/plymouthd | grep -q "$(printf '\006')"; then
+        echo "kiosk: boot splash stopped"
+    else
+        echo "kiosk: boot splash not running or didn't answer"
+    fi
+) &
+
 echo "kiosk: opening $KIOSK_URL"
 # The browser doesn't need the data sidecar's credentials in its environment.
 secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
