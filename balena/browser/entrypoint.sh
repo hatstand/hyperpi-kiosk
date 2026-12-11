@@ -23,6 +23,37 @@ keep_running() {
 modprobe uinput || echo "kiosk: modprobe uinput failed (may be built in or already loaded)"
 keep_running touch /usr/local/bin/hyperpixel2r-touch &
 
+# Tailscale, so the data sidecar can reach tailnet hosts such as Home Assistant. It runs
+# here rather than in its own container to save that container's overhead, in kernel
+# mode (tailscale0 in the host network namespace) because userspace mode carries a whole
+# TCP/IP stack in the daemon. GOMEMLIMIT makes Go's GC work harder before the heap grows.
+# Off until TAILSCALE_AUTHKEY is set (kiosk-creds login tailscale); after the first login
+# the node key lives in the data volume and the auth key is no longer needed.
+TS_DIR=/data/tailscale
+if [ -n "${TAILSCALE_AUTHKEY:-}" ] || [ -s "$TS_DIR/tailscaled.state" ]; then
+    mkdir -p "$TS_DIR" /run/tailscale
+    modprobe tun 2>/dev/null || true
+    [ -c /dev/net/tun ] || { mkdir -p /dev/net && mknod /dev/net/tun c 10 200; }
+    keep_running tailscaled env GOMEMLIMIT="${TAILSCALE_GOMEMLIMIT:-24MiB}" \
+        /usr/local/bin/tailscaled --state="$TS_DIR/tailscaled.state" \
+        --socket=/run/tailscale/tailscaled.sock --statedir="$TS_DIR" &
+    (
+        until /usr/local/bin/tailscale status --json >/dev/null 2>&1; do sleep 1; done
+        # --accept-dns=false: MagicDNS would take over this container's resolv.conf, so
+        # every lookup (TfL, Open-Meteo...) would depend on Tailscale. Providers use tailnet
+        # IPs instead. --shields-up: nothing on the tailnet may connect in. --netfilter-mode
+        # =off: no iptables in the image, and balenaOS owns the host's firewall.
+        if /usr/local/bin/tailscale up \
+            ${TAILSCALE_AUTHKEY:+--auth-key="$TAILSCALE_AUTHKEY"} \
+            --hostname="${TAILSCALE_HOSTNAME:-${BALENA_DEVICE_NAME_AT_INIT:-kiosk}}" \
+            --accept-dns=false --accept-routes=false --shields-up --netfilter-mode=off; then
+            echo "kiosk: tailscale up ($(/usr/local/bin/tailscale ip -4))"
+        else
+            echo "kiosk: tailscale up failed; run kiosk-creds login tailscale with a new auth key"
+        fi
+    ) &
+fi
+
 # Serves provider JSON on 127.0.0.1:8081 for the page (see data/src/main.rs).
 keep_running data /usr/local/bin/kiosk-data &
 
@@ -69,7 +100,7 @@ udevadm settle --timeout=10
 
 echo "kiosk: opening $KIOSK_URL"
 # The browser doesn't need the data sidecar's credentials in its environment.
-secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
+secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\|TAILSCALE\|HA\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
 # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
 # Lean on memory (512 MB Pi): --doc-viewer trims WebKit's caches for network
 # resources, and there is only ever one page, so no back/forward page cache.

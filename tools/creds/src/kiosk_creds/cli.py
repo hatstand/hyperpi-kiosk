@@ -198,6 +198,28 @@ def login_wirelesstag(
     _store(ctx, {"WIRELESSTAG_TOKEN": token, "WIRELESSTAG_TOKEN_ISSUED_AT": _now()})
 
 
+@login_app.command("tailscale")
+def login_tailscale(
+    fleet: FleetOpt = DEFAULT_FLEET,
+    device: DeviceOpt = None,
+    *,
+    all_devices: AllDevicesOpt = False,
+    dry_run: DryRunOpt = False,
+) -> None:
+    """Tailscale (reach Home Assistant on your tailnet): sets TAILSCALE_AUTHKEY.
+
+    Make a key at https://login.tailscale.com/admin/settings/keys: not reusable,
+    not ephemeral (an ephemeral node vanishes whenever the kiosk is offline), and
+    pre-approved if your tailnet approves devices. The kiosk logs in once with it
+    and keeps its own node key, so the auth key may expire afterwards.
+    """
+    ctx = _context(fleet, device, all_devices=all_devices, dry_run=dry_run)
+    key = _ask_secret("Tailscale auth key")
+    if not key.startswith("tskey-auth-"):
+        _fail("That isn't an auth key: they start with tskey-auth-")
+    _store(ctx, {"TAILSCALE_AUTHKEY": key})
+
+
 def _where(loc: VarLocation) -> str:
     return f"{loc.scope}:{loc.service}" if loc.service is not None else loc.scope
 
