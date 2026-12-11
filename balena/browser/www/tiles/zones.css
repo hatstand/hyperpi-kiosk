@@ -1,0 +1,90 @@
+/*
+ * Heating zones tile (src/tiles/zones.ts): the Heating page's tall hero, one
+ * row per Home Assistant heating zone, up to five.
+ */
+.zones-tile {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+/* Rows share the hero's height, at most a fifth each, so five always fit. */
+.zones-tile .row {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 1 calc((100% - 24px) / 5);
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.zones-tile .name {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--body-size);
+  color: var(--secondary);
+}
+
+.zones-tile .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Green while the zone is heating. */
+.zones-tile .heat-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--dot-off);
+  border-radius: 50%;
+}
+
+.zones-tile .heat-dot.on {
+  background: var(--ok);
+}
+
+.zones-tile .value {
+  flex: none;
+  font-size: var(--value-size);
+  font-weight: bold;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.zones-tile .unit {
+  font-size: var(--body-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* Heating switched off: still the room's temperature, but quieter. */
+.zones-tile .off {
+  color: var(--muted);
+}
+
+/* A zone that stopped answering: its last reading, in the warning colour. */
+.zones-tile .stale {
+  color: var(--warn);
+}
+
+.zones-tile .msg {
+  align-self: center;
+  font-size: var(--small-size);
+  color: var(--muted);
+}

@@ -214,6 +214,30 @@ def _pick(what: str, found: list[homeassistant.Entity]) -> str | None:
     return choice
 
 
+def _pick_zones(found: list[homeassistant.Entity]) -> list[homeassistant.Entity]:
+    """Heating zones for the Heating page, in the order chosen. Empty skips them."""
+    if not found:
+        out.print("No climate entities, so the Heating page keeps its Wireless Tag and Mill sources.")
+        return []
+    out.print("Heating zones (Home Assistant climate entities):")
+    for i, e in enumerate(found, 1):
+        now = e.attributes.current_temperature
+        shown = f", {now:g}°" if now is not None else ""
+        out.print(f"  {i}. {e.attributes.friendly_name or e.entity_id} ({e.entity_id}{shown})")
+    choice = _prompt("Zones for the Heating page, in order (e.g. 3,1,2; 0 for none)", default="all")
+    if choice == "0":
+        return []
+    if choice == "all":
+        return found
+    picked: list[homeassistant.Entity] = []
+    for part in choice.split(","):
+        n = part.strip()
+        if not (n.isdigit() and 1 <= int(n) <= len(found)):
+            _fail(f"No zone {n!r}")
+        picked.append(found[int(n) - 1])
+    return picked
+
+
 @login_app.command("homeassistant")
 def login_homeassistant(
     fleet: FleetOpt = DEFAULT_FLEET,
@@ -222,13 +246,14 @@ def login_homeassistant(
     all_devices: AllDevicesOpt = False,
     dry_run: DryRunOpt = False,
 ) -> None:
-    """Home Assistant (Energy page): sets HA_URL, HA_TOKEN and the power, energy and cost entities.
+    """Home Assistant (Energy and Heating pages): sets HA_URL, HA_TOKEN, energy entities and HA_ZONES.
 
     Make a long-lived access token in Home Assistant under your profile,
     Security tab. Run this on a computer on the same tailnet: a MagicDNS name
     such as http://homeassistant:8123 is stored as its tailnet IP, because the
     kiosk doesn't use MagicDNS. Octopus Energy Home Mini sensors are found
-    automatically.
+    automatically. Picking heating zones (climate entities) makes the Heating
+    page show them in place of the House and Mill pages.
     """
     ctx = _context(fleet, device, all_devices=all_devices, dry_run=dry_run)
     url = _prompt("Home Assistant URL", default="http://homeassistant:8123").rstrip("/")
@@ -246,10 +271,14 @@ def login_homeassistant(
         "HA_ENERGY_ENTITY": _pick("Energy used today", found.energy),
         "HA_COST_ENTITY": _pick("Cost today", found.cost),
     }
-    if all(v is None for v in entities.values()):
-        _fail("Pick at least one entity for the Energy page")
+    zones = _pick_zones(found.zones)
+    if all(v is None for v in entities.values()) and not zones:
+        _fail("Pick at least one energy entity or heating zone")
     values = {"HA_URL": kiosk_url, "HA_TOKEN": token, "HA_TOKEN_ISSUED_AT": _now()}
     values.update({k: v for k, v in entities.items() if v is not None})
+    if zones:
+        values["HA_ZONES"] = homeassistant.zones_value(zones)
+        values["KIOSK_HEATING_SOURCE"] = "ha"
     _store(ctx, values)
 
 

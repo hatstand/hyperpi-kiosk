@@ -12,4 +12,16 @@ interface HomeAssistantState {
   energy_kwh?: number | null;  // used today, one decimal
   cost?: number | null;        // spent today, in currency units, to the penny
   currency?: string | null;    // the cost sensor's unit, e.g. "GBP"
+  zones?: HomeAssistantZone[]; // heating zones from HA_ZONES, in display order
+}
+
+/** One Home Assistant climate entity. Values are null until it first answers. */
+interface HomeAssistantZone {
+  name: string;
+  entity: string;
+  ok: boolean;                 // false when its latest poll failed; values are the last good ones
+  updated_at: string | null;
+  temp_c: number | null;       // room temperature, one decimal
+  target_c: number | null;
+  action: "heating" | "idle" | "off" | null;
 }

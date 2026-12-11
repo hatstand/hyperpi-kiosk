@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="tiles/wirelesstag.css">
 <link rel="stylesheet" href="tiles/mill.css">
 <link rel="stylesheet" href="tiles/energy.css">
+<link rel="stylesheet" href="tiles/zones.css">
 <link rel="stylesheet" href="tiles/warnings.css">
 <link rel="stylesheet" href="warnings.css">
 <link rel="stylesheet" href="index.css">
@@ -32,6 +33,7 @@
 <script src="tiles/wirelesstag.js"></script>
 <script src="tiles/mill.js"></script>
 <script src="tiles/energy.js"></script>
+<script src="tiles/zones.js"></script>
 <script src="tiles/warnings.js"></script>
 </head>
 <body>
@@ -94,18 +96,26 @@
       <div class="hero tall"><div class="slot" data-tile="weather" data-zone="hero"></div></div>
     </section>
 
-    <section class="page" data-page="house">
+    <section class="page" data-page="house" data-heating="local">
       <div class="cap">
         <div class="cap-title">HOUSE</div>
       </div>
       <div class="hero"><div class="slot" data-tile="wirelesstag" data-zone="hero"></div></div>
     </section>
 
-    <section class="page" data-page="heating">
+    <section class="page" data-page="heating" data-heating="local">
       <div class="cap">
         <div class="cap-title">HEATING</div>
       </div>
       <div class="hero tall"><div class="slot" data-tile="mill" data-zone="hero"></div></div>
+    </section>
+
+    <!-- Home Assistant's heating zones, in place of House and the Mill page (KIOSK_HEATING_SOURCE=ha). -->
+    <section class="page" data-page="heating" data-heating="ha">
+      <div class="cap">
+        <div class="cap-title">HEATING</div>
+      </div>
+      <div class="hero tall"><div class="slot" data-tile="zones" data-zone="hero"></div></div>
     </section>
 
     <section class="page" data-page="energy">

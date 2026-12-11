@@ -27,6 +27,8 @@ VARS: tuple[Var, ...] = (
     Var("HA_POWER_ENTITY", KIOSK, "homeassistant", secret=False, about="power now (W/kW)"),
     Var("HA_ENERGY_ENTITY", KIOSK, "homeassistant", secret=False, about="energy used today (kWh)"),
     Var("HA_COST_ENTITY", KIOSK, "homeassistant", secret=False, about="cost today"),
+    Var("HA_ZONES", KIOSK, "homeassistant", secret=False, about="heating zones, Name=climate.x in order"),
+    Var("KIOSK_HEATING_SOURCE", KIOSK, "homeassistant", secret=False, about="ha: Heating page from HA zones"),
     # When each login last ran (ISO 8601 UTC), for the kiosk's warnings page to show as detail.
     Var("PORSCHE_TOKEN_ISSUED_AT", KIOSK, "porsche", secret=False, about="when `login porsche` last ran"),
     Var("HA_TOKEN_ISSUED_AT", KIOSK, "homeassistant", secret=False, about="when `login homeassistant` last ran"),
