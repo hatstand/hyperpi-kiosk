@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 import urllib.parse
 from collections.abc import Callable
@@ -128,11 +129,50 @@ def candidates(entities: list[Entity]) -> Candidates:
     )
 
 
-def zones_value(zones: list[Entity]) -> str:
-    """HA_ZONES: `Name=climate.x` in order, named as Home Assistant names them."""
+_ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+_AREAS = TypeAdapter(list[str | None])
 
-    def name(e: Entity) -> str:
+
+def area_names(
+    url: str, token: str, entity_ids: list[str], transport: httpx.BaseTransport | None = None
+) -> list[str | None]:
+    """Each entity's Home Assistant area (room) name, or None. All None if HA won't say.
+
+    Areas aren't in the REST states, so this renders a template (`POST /api/template`).
+    """
+    if not entity_ids or not all(_ENTITY_ID.match(e) for e in entity_ids):
+        return [None] * len(entity_ids)
+    template = "{{ " + repr(entity_ids) + " | map('area_name') | list | tojson }}"
+    try:
+        with httpx.Client(timeout=TIMEOUT_S, transport=transport) as http:
+            resp = http.post(
+                f"{url}/api/template", json={"template": template}, headers={"Authorization": f"Bearer {token}"}
+            )
+        names = _AREAS.validate_json(resp.content) if not resp.is_error else []
+    except (httpx.HTTPError, ValidationError):
+        names = []
+    if len(names) != len(entity_ids):
+        return [None] * len(entity_ids)
+    return [n.strip() or None if isinstance(n, str) else None for n in names]
+
+
+def _clean(name: str) -> str:
+    return name.replace(",", " ").replace("=", " ").strip()
+
+
+def zones_value(zones: list[Entity], areas: list[str | None] | None = None) -> str:
+    """HA_ZONES: `Name=climate.x` in order.
+
+    Each zone is named by its area (the room), unless it has none or shares its
+    area with another chosen zone; then by Home Assistant's entity name.
+    """
+    areas = areas if areas is not None and len(areas) == len(zones) else [None] * len(zones)
+    taken = [a for a in areas if a is not None]
+
+    def name(e: Entity, area: str | None) -> str:
+        if area is not None and taken.count(area) == 1:
+            return _clean(area)
         raw = e.attributes.friendly_name or e.entity_id.removeprefix("climate.").replace("_", " ").capitalize()
-        return raw.replace(",", " ").replace("=", " ").strip()
+        return _clean(raw)
 
-    return ",".join(f"{name(e)}={e.entity_id}" for e in zones)
+    return ",".join(f"{name(e, a)}={e.entity_id}" for e, a in zip(zones, areas, strict=True))
