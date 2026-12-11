@@ -276,11 +276,9 @@ history, so none are shown.
    or just `address`, for example `MILL_HOST=Living room=192.168.86.37,Bedroom=192.168.86.40`.
    mDNS names may not resolve inside the container, so use IP addresses.
 
-The House page shows them as a pair row under the Wireless Tag temperatures. With one heater
-that's its temperature, then its target with the watts it's drawing (green), or Idle / Off /
-Window when open-window detection has paused it. With two or more it's the first two heaters'
-temperatures, each with a dot that's green while heating. The Heating page lists up to four
-heaters with temperature, target and watts. A heater that misses a poll keeps its last reading
+The Heating page lists up to four heaters, each with its temperature, target and the watts it's
+drawing (green), or Idle / Off / Window when open-window detection has paused it. The House page
+stays Wireless Tag only. A heater that misses a poll keeps its last reading
 in the warning colour; after three misses in a row the warnings page names it
 (`heater_offline:<name>`). If none answers, the state becomes `unreachable`.
 

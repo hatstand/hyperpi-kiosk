@@ -1,8 +1,8 @@
 /*
  * Mill heaters tile (src/tiles/mill.ts).
  * Zones from the design system: hero (a row per heater, Heating page's tall
- * hero), pair cell 140x84 (one heater's temperature, or the only heater's
- * target and power), cap 260x52 (glance line, also used for the caption).
+ * hero), pair cell 140x84 (the first heater's temperature), cap 260x52
+ * (glance line, also used for the caption).
  */
 .mill-tile {
   box-sizing: border-box;
