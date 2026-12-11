@@ -18,8 +18,14 @@
   const W = 480;
   const SWIPE_MS = 180;          // one translateX animation on the strip, nothing else moves
   const DRAG_START_PX = 12;      // horizontal travel before a touch becomes a swipe
-  const FLICK_PX_PER_MS = 0.4;   // a fast short swipe still turns the page
+  // A swipe turns the page if it goes a quarter of the way, ends fast, or is quick.
+  // Measured on the Pi (touch reports every ~11 ms): a short deliberate swipe is
+  // 35-60 px in 90-115 ms and ends at 0.4-0.9 px/ms, so speed alone sat right on
+  // the old 0.4 px/ms line and some short swipes snapped back.
+  const FLICK_PX_PER_MS = 0.25;  // ending at least this fast turns the page
   const FLICK_WINDOW_MS = 100;   // flick speed is measured over the last part of the swipe
+  const QUICK_SWIPE_MS = 250;    // a swipe this short in time...
+  const QUICK_SWIPE_PX = 30;     // ...turns the page if it went this far
   const config: KioskConfig = window.KIOSK_CONFIG ?? {};
   const ZONES: readonly KioskZone[] = ["hero", "pair", "cap", "caption"];
 
@@ -156,7 +162,7 @@
 
   // --- Swipe -------------------------------------------------------------------
   interface Touch {
-    readonly id: number; readonly x: number; readonly y: number; dragging: boolean;
+    readonly id: number; readonly x: number; readonly y: number; readonly t: number; dragging: boolean;
     /** Recent (x, time) samples, for the flick speed at release. */
     readonly trail: { x: number; t: number }[];
   }
@@ -167,7 +173,7 @@
   pager.addEventListener("pointerdown", e => {
     lastTouch = Date.now();
     if (touch || (e.target instanceof Element && e.target.closest("#dots"))) return;
-    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false, trail: [{ x: e.clientX, t: e.timeStamp }] };
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, dragging: false, trail: [{ x: e.clientX, t: e.timeStamp }] };
   });
 
   pager.addEventListener("pointermove", e => {
@@ -203,8 +209,11 @@
     // that starts slowly and ends fast is still a flick.
     const from = t.trail[0]!;
     const v = cancelled ? 0 : (e.clientX - from.x) / Math.max(1, e.timeStamp - from.t);
+    const quick = e.timeStamp - t.t <= QUICK_SWIPE_MS && Math.abs(dx) >= QUICK_SWIPE_PX;
+    const turn = Math.abs(dx) > W / 4 || Math.abs(v) > FLICK_PX_PER_MS || quick;
+    // Direction from where the finger ended up, so a flick back the other way cancels.
+    const step = !turn || dx === 0 || (Math.abs(v) > FLICK_PX_PER_MS && Math.sign(v) !== Math.sign(dx)) ? 0 : dx < 0 ? 1 : -1;
     const ci = index();
-    const step = dx < -W / 4 || v < -FLICK_PX_PER_MS ? 1 : dx > W / 4 || v > FLICK_PX_PER_MS ? -1 : 0;
     const edge = (dx > 0 && ci === 0) || (dx < 0 && ci === active.length - 1);
     goTo(ci + step, -ci * W + (edge ? dx / 3 : dx));
   }
