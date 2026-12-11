@@ -17,7 +17,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from kiosk_creds import porsche, wirelesstag
+from kiosk_creds import homeassistant, porsche, wirelesstag
 from kiosk_creds.balena import Balena, BalenaError, Device, Fleet, Target, VarLocation, find_token
 from kiosk_creds.variables import BY_NAME, VARS
 
@@ -196,6 +196,61 @@ def login_wirelesstag(
     for t in tags:
         out.print(f"  {t.name}: {t.temperature:.1f}°C")
     _store(ctx, {"WIRELESSTAG_TOKEN": token, "WIRELESSTAG_TOKEN_ISSUED_AT": _now()})
+
+
+def _pick(what: str, found: list[homeassistant.Entity]) -> str | None:
+    """Choose one entity for `what`: the only match, or a numbered choice. None skips it."""
+    if len(found) == 1:
+        out.print(f"{what}: {found[0].entity_id} ({found[0].describe()})")
+        return found[0].entity_id
+    out.print(f"{what}? (0 skips it)")
+    for i, e in enumerate(found, 1):
+        out.print(f"  {i}. {e.entity_id} ({e.describe()})")
+    choice = _prompt("Choose, or type an entity id", default="1" if found else "0")
+    if choice == "0":
+        return None
+    if choice.isdigit() and 1 <= int(choice) <= len(found):
+        return found[int(choice) - 1].entity_id
+    return choice
+
+
+@login_app.command("homeassistant")
+def login_homeassistant(
+    fleet: FleetOpt = DEFAULT_FLEET,
+    device: DeviceOpt = None,
+    *,
+    all_devices: AllDevicesOpt = False,
+    dry_run: DryRunOpt = False,
+) -> None:
+    """Home Assistant (Energy page): sets HA_URL, HA_TOKEN and the power, energy and cost entities.
+
+    Make a long-lived access token in Home Assistant under your profile,
+    Security tab. Run this on a computer on the same tailnet: a MagicDNS name
+    such as http://homeassistant:8123 is stored as its tailnet IP, because the
+    kiosk doesn't use MagicDNS. Octopus Energy Home Mini sensors are found
+    automatically.
+    """
+    ctx = _context(fleet, device, all_devices=all_devices, dry_run=dry_run)
+    url = _prompt("Home Assistant URL", default="http://homeassistant:8123").rstrip("/")
+    token = _ask_secret("Long-lived access token")
+    try:
+        kiosk_url = homeassistant.tailnet_url(url)
+        states = homeassistant.fetch_states(kiosk_url, token)
+    except homeassistant.LoginError as e:
+        _fail(str(e))
+    if kiosk_url != url:
+        out.print(f"The kiosk will use {kiosk_url} (no MagicDNS there).")
+    found = homeassistant.candidates(states)
+    entities = {
+        "HA_POWER_ENTITY": _pick("Power now", found.power),
+        "HA_ENERGY_ENTITY": _pick("Energy used today", found.energy),
+        "HA_COST_ENTITY": _pick("Cost today", found.cost),
+    }
+    if all(v is None for v in entities.values()):
+        _fail("Pick at least one entity for the Energy page")
+    values = {"HA_URL": kiosk_url, "HA_TOKEN": token, "HA_TOKEN_ISSUED_AT": _now()}
+    values.update({k: v for k, v in entities.items() if v is not None})
+    _store(ctx, values)
 
 
 @login_app.command("tailscale")

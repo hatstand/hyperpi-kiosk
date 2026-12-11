@@ -125,6 +125,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
+    { name = "pydantic" },
     { name = "pyporscheconnectapi-bartolije" },
     { name = "typer" },
 ]
@@ -139,6 +140,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.29" },
+    { name = "pydantic", specifier = ">=2" },
     { name = "pyporscheconnectapi-bartolije", specifier = "==1.0.4" },
     { name = "typer", specifier = ">=0.29" },
 ]

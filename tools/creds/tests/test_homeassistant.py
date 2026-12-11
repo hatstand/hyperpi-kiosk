@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+from typer.testing import CliRunner
+
+from kiosk_creds import cli, homeassistant
+from kiosk_creds.balena import Balena
+
+from .fake_balena import FakeBalena
+
+TOKEN = "ha-very-secret"
+OCTO = "sensor.octopus_energy_electricity_21l_1900_"
+STATES = [
+    {"entity_id": f"{OCTO}current_demand", "state": "812", "attributes": {"unit_of_measurement": "W"}},
+    {"entity_id": f"{OCTO}current_accumulative_consumption", "state": "6.2", "attributes": {}},
+    {"entity_id": f"{OCTO}current_accumulative_cost", "state": "1.80", "attributes": {}},
+    {"entity_id": "sensor.mill_power", "state": "300", "attributes": {"device_class": "power"}},
+    {"entity_id": "sensor.other_power", "state": "5", "attributes": {"device_class": "power"}},
+    {"entity_id": "light.hall", "state": "on"},
+]
+
+
+def ha(token: str = TOKEN) -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("Authorization") != f"Bearer {token}":
+            return httpx.Response(401)
+        if request.url.path == "/api/":
+            return httpx.Response(200, json={"message": "API running."})
+        return httpx.Response(200, content=json.dumps(STATES))
+
+    return httpx.MockTransport(handle)
+
+
+def test_finds_octopus_entities_first() -> None:
+    found = homeassistant.candidates(homeassistant.fetch_states("http://ha", TOKEN, transport=ha()))
+    assert [e.entity_id for e in found.power] == [f"{OCTO}current_demand"]
+    assert [e.entity_id for e in found.energy] == [f"{OCTO}current_accumulative_consumption"]
+    assert [e.entity_id for e in found.cost] == [f"{OCTO}current_accumulative_cost"]
+
+
+def test_falls_back_to_device_class() -> None:
+    states = homeassistant.fetch_states("http://ha", TOKEN, transport=ha())
+    found = homeassistant.candidates([s for s in states if not s.entity_id.startswith(OCTO)])
+    assert [e.entity_id for e in found.power] == ["sensor.mill_power", "sensor.other_power"]
+    assert found.energy == []
+
+
+def test_bad_token() -> None:
+    with pytest.raises(homeassistant.LoginError, match="rejected"):
+        homeassistant.fetch_states("http://ha", "nope", transport=ha("other"))
+
+
+def test_tailnet_url_swaps_magicdns_name_for_ip() -> None:
+    assert homeassistant.tailnet_url("http://homeassistant:8123", lambda _h, _p: ["100.101.1.2"]) == (
+        "http://100.101.1.2:8123"
+    )
+    assert homeassistant.tailnet_url("http://ha.lan:8123", lambda _h, _p: ["192.168.1.5"]) == "http://ha.lan:8123"
+    assert homeassistant.tailnet_url("http://10.0.0.2:8123") == "http://10.0.0.2:8123"
+
+
+def test_login_stores_url_token_and_entities(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeBalena()
+    monkeypatch.setattr(cli, "_connect", lambda: Balena("tok", transport=fake.transport()))
+    monkeypatch.setattr(homeassistant, "tailnet_url", lambda _u: "http://100.101.1.2:8123")
+    real = homeassistant.fetch_states
+    monkeypatch.setattr(homeassistant, "fetch_states", lambda u, t: real(u, t, transport=ha()))
+    result = CliRunner().invoke(cli.app, ["login", "homeassistant", "--device", "kiosk"], input=f"\n{TOKEN}\n")
+    assert result.exit_code == 0, result.output
+    assert TOKEN not in result.output
+    rows = {r["name"]: r["value"] for r in fake.vars["device_service_environment_variable"]}
+    assert rows["HA_URL"] == "http://100.101.1.2:8123"
+    assert rows["HA_TOKEN"] == TOKEN
+    assert rows["HA_POWER_ENTITY"] == f"{OCTO}current_demand"
+    assert rows["HA_COST_ENTITY"] == f"{OCTO}current_accumulative_cost"
+    assert "HA_TOKEN_ISSUED_AT" in rows

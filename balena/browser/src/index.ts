@@ -11,7 +11,7 @@
 //
 // Config (window.KIOSK_CONFIG):
 //   KIOSK_PAGES        comma-separated pages to show, in index.html's order is kept;
-//                      default all: home,travel,tube,garage,weather,house,heating
+//                      default all: home,travel,tube,garage,weather,house,heating,energy
 //   KIOSK_HOME_AFTER_S return to Home after this long without a touch (default 120, 0 = never)
 //   KIOSK_TUBE_LINES   Travel's two tube cells show its first and second lines
 (() => {

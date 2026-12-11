@@ -21,6 +21,7 @@ From this directory (or anywhere, with `uv run --project tools/creds`):
     uv run kiosk-creds login porsche              # PORSCHE_TOKEN (+ PORSCHE_VIN)
     uv run kiosk-creds login wirelesstag          # WIRELESSTAG_TOKEN
     uv run kiosk-creds login tailscale            # TAILSCALE_AUTHKEY
+    uv run kiosk-creds login homeassistant        # HA_URL, HA_TOKEN, HA_*_ENTITY
 
 Each `login` asks where the variables should go: one device, or every device in
 the fleet (default fleet `gh_hatstand/hyperpi`; change it with `--fleet` or
@@ -35,6 +36,7 @@ so the kiosk can show how long ago you logged in.
 | Command | Needs from you |
 | --- | --- |
 | `login porsche` | Porsche ID email and password (sent only to Porsche; 2FA accounts aren't supported), and a captcha if Porsche asks, shown in your browser |
+| `login homeassistant` | Home Assistant's URL (default `http://homeassistant:8123`, stored as its tailnet IP) and a long-lived access token (your HA profile, Security tab). It finds Octopus Energy Home Mini sensors itself and asks only if there's a choice |
 | `login tailscale` | An auth key from <https://login.tailscale.com/admin/settings/keys>: not reusable, not ephemeral, pre-approved if your tailnet approves devices |
 | `login wirelesstag` | Client ID and secret of an app you register at <https://www.wirelesstag.net/eth/oauth2_apps.html> with redirect URI `http://localhost:8765/`; you then sign in in your browser |
 
