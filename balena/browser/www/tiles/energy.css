@@ -1,0 +1,83 @@
+/*
+ * Home energy tile (src/tiles/energy.ts).
+ * Zones from the design system: hero 352x164 (power now, the one big number),
+ * pair cell 140x84 (today's kWh, or today's cost).
+ */
+.energy-tile {
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.energy-tile .cell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: var(--cell-padding);
+  background: var(--cell-bg);
+  border-radius: var(--cell-radius);
+}
+
+.energy-tile .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.energy-tile .value {
+  font-size: var(--value-size);
+  font-weight: bold;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.energy-tile .unit {
+  font-size: var(--small-size);
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.energy-tile .idle {
+  color: var(--muted);
+}
+
+/* A failed poll, or a meter that stopped reporting: the last reading, in the warning colour. */
+.energy-tile .stale {
+  color: var(--warn);
+}
+
+.energy-tile .msg {
+  font-size: var(--small-size);
+  color: var(--muted);
+  text-align: center;
+}
+
+.energy-tile.z-hero {
+  width: 100%;
+  height: 100%;
+}
+
+.energy-tile.z-hero .cell {
+  align-items: center;
+}
+
+.energy-tile.z-hero .value {
+  font-size: var(--big-size);
+}
+
+.energy-tile.z-hero .unit {
+  font-size: var(--body-size);
+}
+
+.energy-tile.z-pair {
+  display: grid;
+  width: var(--pair-width);
+  height: var(--pair-height);
+}

@@ -308,6 +308,9 @@ monetary sensors work. Without a Home Mini, Octopus has no live demand or today'
    (the tailnet IP, since the kiosk has no MagicDNS), `HA_TOKEN`, `HA_POWER_ENTITY`,
    `HA_ENERGY_ENTITY` and `HA_COST_ENTITY`.
 
+The Energy page (`energy` in `KIOSK_PAGES`) shows power now as the one big number, with
+today's kWh and cost below. Power turns amber when the meter hasn't reported for five minutes.
+
 `/homeassistant` is `{"power_w", "power_at", "energy_kwh", "cost", "currency"}`; a value is
 null while its entity is unavailable. A rejected token is `login_needed`; a deleted entity
 is `entity_missing`. Both say to run `kiosk-creds login homeassistant` again.
