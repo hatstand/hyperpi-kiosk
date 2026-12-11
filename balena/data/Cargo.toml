@@ -1,7 +1,7 @@
 # The kiosk's local data server (see src/main.rs). Built inside the browser
 # image (browser/Dockerfile) on balena's native aarch64 builders, against
-# Debian's OpenSSL: wirelesstag.net only offers TLS 1.2 CBC suites, which
-# rustls doesn't support.
+# Debian's OpenSSL: wirelesstag.net accepts no TLS suite rustls has (its only
+# ECDHE suite is CBC, and rustls does no CBC or DHE).
 #
 #   cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 

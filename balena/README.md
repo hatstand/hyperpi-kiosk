@@ -203,7 +203,8 @@ states and bookkeeping sit behind one mutex. It replaced a Python (asyncio) vers
 save about 30 MB on the 512 MB Pi.
 
 The image builds it in a Rust stage on balena's native aarch64 builders, linked to Debian's
-OpenSSL: wirelesstag.net only offers TLS 1.2 CBC suites, which rustls doesn't support.
+OpenSSL: wirelesstag.net accepts no TLS suite rustls has (its only ECDHE suite is CBC, and
+rustls does no CBC or DHE).
 Format, lint and test (CI runs the same):
 
 ```sh
