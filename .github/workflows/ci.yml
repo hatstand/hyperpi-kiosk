@@ -81,6 +81,31 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
+  slint:
+    name: Slint UI prototype (Rust fmt, clippy, tests, screenshots)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: balena/slint
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libinput-dev libudev-dev libxkbcommon-dev libfontconfig-dev fonts-dejavu-core
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: balena/slint
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      # Renders both pages with demo data through the Pi's software renderer.
+      - run: cargo run --locked -- --screenshot home.png && cargo run --locked -- --screenshot energy.png --page 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: slint-screenshots
+          path: balena/slint/*.png
+
   creds:
     name: Credential CLI (ruff, ty, pytest)
     runs-on: ubuntu-latest
@@ -116,7 +141,7 @@ jobs:
 
   balena:
     name: balena release (draft on PRs, final on main)
-    needs: [touch, overlay, web, data, splash]
+    needs: [touch, overlay, web, data, slint, splash]
     runs-on: ubuntu-latest
     # Needs the BALENA_TOKEN secret and BALENA_FLEET variable. Skip (rather than fail)
     # until they're configured, and for PRs from forks, which don't get secrets.
