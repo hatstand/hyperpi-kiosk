@@ -1,14 +1,16 @@
 # balena kiosk
 
-balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.1 Round
+balenaOS dashboard kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.1 Round
 (480x480 DPI display plus FT5x06 capacitive touch).
 
 - **Fleet:** any balena fleet of device type `raspberrypi0-2w-64` (tested on balenaOS 9.3.3+rev1)
 - **Display:** stock `vc4-kms-v3d` + a fixed HyperPixel overlay (see below)
 - **Touch:** the userspace driver in the repo root ([`../src`](../src)), which publishes a uinput
   touchscreen
-- **Browser:** [Cog](https://github.com/Igalia/cog) (WPE WebKit) on its DRM backend: no
-  compositor or X, and libinput for touch
+- **UI:** a native [Slint](https://slint.dev) app ([`slint/`](slint)) drawing straight to
+  the display (linuxkms) with the software renderer: no compositor, X, browser or GPU
+  userspace, and libinput for touch. It replaced Cog/WPE WebKit, cutting the UI's memory
+  from about 107 MB to 10 MB on the 512 MB Pi
 
 ## Layout
 
@@ -16,95 +18,50 @@ balenaOS browser kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 2.
 |---|---|
 | `docker-compose.yml` | One privileged `browser` service, built from `browser/Dockerfile` with `balena/` as the context. It is one container on purpose: each extra container costs a containerd shim (~16 MB) on the 512 MB Pi |
 | `touch/` | Where `build.sh` (or CI) stages the static touch binary for the image |
-| `browser/` | Debian trixie `cog` + Mesa + `kmod`, plus the data server built in a Rust stage; the entrypoint mounts devtmpfs, loads `uinput`, starts the touch daemon and the data server (restarting either if it dies), runs udevd, waits for the touch device, then runs cog |
-| `browser/www/index.html` | Default page: the swipeable dashboard (`browser/src/index.ts`). Pages Home, Travel, Garage, Weather and House, plus Warnings while any source has an issue. Each page mounts tiles from `browser/src/tiles/`. The 153 bus tile (`tiles/bus.ts`) falls back to the next stop while Ellington St is closed; its stops are set in `DIRECTIONS` |
-| `browser/src/tiles/tube.ts` | Tube status tile: line status for nearby lines and optional next departures (TfL API). Mounts into `hero`, `pair` or `cap` zones |
-| `browser/www/tube.html` | Preview of the tube tile in all three zones (`src/tube-preview.ts`) |
-| `browser/src/tiles/weather.ts` | Weather tile (Open-Meteo, no key): `cap` strip on the bus page, `hero` on `weather.html` |
-| `browser/www/weather.html` | Weather page: the tile's tall `hero` (now, 5 hourly cells, rain note) (`src/weather.ts`) |
+| `browser/` | The image (the service keeps its old name so balena keeps its variables): Debian trixie + `kmod`, with the data server and the UI built in Rust stages; the entrypoint mounts devtmpfs, loads `uinput`, starts the touch daemon and the data server (restarting either if it dies), runs udevd, waits for the touch device, then runs `kiosk-slint` |
+| `slint/` | The dashboard UI (`kiosk-slint`, Rust + Slint): pages Home, Travel, Tube, Garage, Weather, Heating and Energy, plus Warnings while any source has an issue. `src/poll.rs` polls the sources, `src/view/` formats each page, `ui/` lays them out |
 | `data/` | Local data server (Rust, `kiosk-data`): polls APIs the page can't call itself (secrets, logins, the LAN) and serves JSON on `http://127.0.0.1:8081/<provider>`. One module per provider in `data/src/` |
-| `browser/www/touch-test.html` | Touch test: round dial and touch-point visualiser |
-| `browser/src/tiles/chargers.ts` | EV charger tile: free/total chargers at chosen sites, from OEVM's published open data. Mounts into `hero`, `pair` or `cap` zones |
-| `browser/www/chargers.html` | Preview of the charger tile in all three zones, with mock data (`src/chargers-preview.ts`) |
-| `browser/src/` | All page and tile code, in strict TypeScript (see below). Compiles to `browser/www/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
 | `boot/` | `config.txt` and `cmdline.txt` baked into the image |
 | `splash/` | Boot splash PNG, its generator, and the script CI uses to set it on the fleet (see [`splash/README.md`](splash/README.md)) |
 | `make-image.sh` | Builds a complete flashable image |
 
-## Page code: strict TypeScript
+## Dashboard UI (Slint)
 
-Every script the kiosk runs is TypeScript in `browser/src/`, checked with `strict`
-plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and friends
-(`browser/tsconfig.json`). The browser image compiles it in a Node build stage and
-ships only plain `.js`, so the Pi Zero never runs a compiler or bundler. Generated
-`.js` is git-ignored, and CI (`browser/check-sources.sh`) fails on committed `.js`
-or inline `<script>` blocks.
+[`slint/`](slint) is one Rust binary. A worker thread (`src/poll.rs`) polls TfL, Open-Meteo,
+OEVM and the data sidecar, only for sources a shown page uses; `src/view/` turns the readings
+into each page's text (pure functions, unit tested); the UI thread copies that into the Slint
+window (`src/ui.rs`, `ui/*.slint`). Slint redraws only what changed.
 
-- Pages load as `file://` in Cog with classic `<script src>` tags, so each `.ts` file
-  is a script, not a module: no `import`/`export`. Wrap the body in an IIFE so names
-  stay local. `src/x.ts` becomes `www/x.js`; `src/tiles/x.ts` becomes `www/tiles/x.js`.
-- Shared types are global, in `src/types/`: the tile contract (`KioskTile`,
-  `KioskTileContext`, `KioskZone`), `KioskConfig` (`window.KIOSK_CONFIG`), the
-  `kiosk:value` event (`KioskValueMap`), and the TfL response shapes.
-- Config values are `string | undefined`; read them as `config["KIOSK_FOO"]`.
-- Format measurements with `window.KioskUnits.of(ctx.config)` (src/units.ts), never by hand: data sources give °C and km, and `KIOSK_UNITS` picks what the screen shows.
+- `ui/tokens.slint` holds the design system's tokens (colours, type sizes, cell style); pages
+  in `ui/pages/` place cells in the design system's zones (`ui/cells.slint`).
+- Format measurements with `src/units.rs`, never by hand: data sources give °C and km, and
+  `KIOSK_UNITS` picks what the screen shows.
+- Pi Zero 2 rules still apply: no shadows, blur or gradients, nothing under 20px.
 
 ```sh
-cd balena/browser
-npm ci
-npm run build       # typecheck and write www/**/*.js, then open www/*.html locally
-npm run watch       # rebuild on save
-npm run lint:css    # Stylelint + Prettier check on www/**/*.css
-npm run fix:css     # fix property order and formatting
+cd balena/slint
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo run -- --screenshot garage.png --page garage       # demo data, no screen needed
+cargo run -- --screenshot w.png --page warnings --open 0  # a warning's detail panel
 ```
+
+Building locally needs `libinput-dev libudev-dev libxkbcommon-dev libfontconfig-dev`. CI
+renders every page into the `slint-screenshots` artifact.
 
 ## Source health (warnings)
 
-`src/health.ts` sets `window.KioskHealth`, which merges the data sidecar's `/health`
-(see the sidecar section) with sources the page fetches itself, and fires a window
-`kiosk:health` event whenever the merged report changes (types in `src/types/health.d.ts`).
-Load `health.js` after `config.js` and before any tile.
+`src/health.rs` merges the data sidecar's `/health` (see the sidecar section) with the
+sources the UI polls itself (153 buses, TfL, weather, EV chargers, units). Every source gets
+the common checks: two failed updates in a row, data older than its stale time, nothing since
+the kiosk started. Sources add their own issues (a rejected TfL key, an unknown weather place,
+bad `KIOSK_EV_SITES`). Severities: `soon` (degraded) and `needs_you` (broken until someone
+acts). A `fix` of `{ kind: "cli", service }` shows as `kiosk-creds login <service>`.
 
-A tile that calls an API itself reports through a source:
-
-```ts
-const health = window.KioskHealth?.source({ source: "tfl", label: "TfL", staleAfterMs: 5 * 60_000 });
-health?.ok();                       // after each successful update
-health?.failed("HTTP 503");         // after each failed one; no secrets in the reason
-health?.issues([{ code: "budget_low", severity: "soon", title: "82% of monthly API budget" }]);
-```
-
-Every source gets the common checks: two failed updates in a row, data older than
-`staleAfterMs`, nothing since the page loaded. `issues()` adds the source's own (pass `[]`
-to clear). Severities: `soon` (degraded) and `needs_you` (broken until someone acts). A
-`fix` of `{ kind: "cli", service }` shows as `kiosk-creds login <service>`.
-
-`www/warnings.html` lists every issue, worst first; tap a row for when it started, the last
-good data, the next retry, and the fix. The `warnings` tile (`src/tiles/warnings.ts`) is the
-small summary that links there: a chip in the `caption` zone (hidden while all is well) or a
-cell in the `pair` zone.
-
-## Page styles: linted CSS files
-
-All styling is plain `.css` under `browser/www/`, linked from each page with
-`<link rel="stylesheet">`. No `<style>` blocks, `style=""` attributes or stylesheets
-built in TypeScript (`check-sources.sh` rejects them); setting one computed value
-such as `el.style.left` from code is fine.
-
-- `www/css/tokens.css`: design tokens (colours, type sizes, cell style, zone sizes).
-  It is the only file allowed hex colours; everything else uses `var(--name)`.
-- `www/css/screen.css`: the 480x480 round-screen base and `#face`.
-- `www/tiles/<name>.css`: a tile's styles, next to its compiled `tiles/<name>.js`,
-  scoped under `.<name>-tile` with `.z-hero`, `.z-pair` and `.z-cap` per zone.
-- `www/<page>.css`: page-only styles, next to `<page>.html`.
-
-Pages link, in order: `css/tokens.css`, `css/screen.css`, each mounted tile's CSS,
-then the page's own. Stylelint (`stylelint-config-standard` plus recess property
-order) also bans what the Pi Zero 2 can't draw cheaply: transitions, animations,
-shadows, blur, gradients, `@keyframes`, `@import` and web fonts. Prettier formats.
-Both run in CI.
+The Warnings page lists every issue, worst first, and joins the strip only while there are
+any; tap a row for when it started, the last good data, the next retry and the fix. Home's
+caption chip shows the worst issue and jumps there.
 
 ## Set up a fleet
 
@@ -126,47 +83,26 @@ cd balena
 balena push <org>/<fleet> --source .
 ```
 
-Set `KIOSK_URL` (a fleet or device environment variable) to show a different page. It
-defaults to the dashboard (`file:///srv/index.html`); the touch test is at
-`file:///srv/touch-test.html`. `COG_PLATFORM_PARAMS` passes `--platform-params`
-through to Cog.
-
 The dashboard's pages swipe left and right; the dots at the bottom also take a tap.
-Only the current page and its neighbours are displayed, and tiles on other pages
-pause their drawing. `KIOSK_PAGES` picks which pages to show, as a comma-separated
-list from `home,travel,tube,garage,weather,house` (default all). After
-`KIOSK_HOME_AFTER_S` seconds without a touch the dashboard returns to Home
-(default 120; `0` turns this off). Travel's two tube cells show the first two lines
-of `KIOSK_TUBE_LINES`; the Tube page shows the next trains from each
-`KIOSK_TUBE_STOP` station, four rows at most. Add `#garage` (or any page name) to the URL to open on that page.
+`KIOSK_PAGES` picks which pages to show, as a comma-separated list from
+`home,travel,tube,garage,weather,heating,energy` (default all; Warnings always shows while
+there are issues). After `KIOSK_HOME_AFTER_S` seconds without a touch the dashboard returns
+to Home (default 120; `0` turns this off). Travel's two tube cells show the first two lines
+of `KIOSK_TUBE_LINES`; the Tube page shows the next trains from each `KIOSK_TUBE_STOP`
+station, four rows at most.
 
-### Native UI (Slint, opt-in)
+### Page settings
 
-`KIOSK_UI=slint` (device variable) runs `kiosk-slint` from [`slint/`](slint) instead of Cog:
-a Rust binary drawing straight to the display with Slint's software renderer, at about a
-tenth of WebKit's memory. It has Home, Travel, Tube, Garage, Weather, Heating, Energy and
-Warnings, and reads the same variables as the pages below (`KIOSK_PAGES`, `KIOSK_HOME_AFTER_S`,
-`KIOSK_UNITS`, `KIOSK_TUBE_*`, `KIOSK_WEATHER_PLACE`, `KIOSK_EV_*`) plus the local data
-server. Warnings and Home's chip follow the same health rules as the browser (sidecar
-`/health` plus the sources it polls itself; see "Source health" above). Heating is the Home
-Assistant zones page only; the old House and Mill pages aren't ported.
-
-`kiosk-slint --screenshot out.png --page garage` renders a page with demo data, without a
-display (`--page warnings --open 0` opens the first warning's detail); CI uploads every page as the `slint-screenshots` artifact.
-
-### Page and tile settings
-
-At startup the browser entrypoint writes every `KIOSK_*` variable into
-`/srv/config.js` as `window.KIOSK_CONFIG`, so pages and tiles can read them. Set them as
-fleet or device variables in balena, not GitHub secrets, since they're read at runtime.
+The UI reads `KIOSK_*` variables from its environment at startup. Set them as fleet or
+device variables in balena, not GitHub secrets, since they're read at runtime.
 
 | Variable | Used by | Value |
 |---|---|---|
-| `KIOSK_UNITS` | all tiles | Units for every tile: `uk` (default: °C, miles, mph), `metric` (°C, km, km/h) or `us` (°F, miles, mph). Power stays in kW/W. An unknown value falls back to `uk` and shows a warning |
-| `KIOSK_TUBE_LINES` | tube tile | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
-| `KIOSK_TUBE_STOP` | tube tile | Comma-separated StopPoint ids for the Tube page's departures, in display order, e.g. `940GZZLUHAI,940GZZLUAGL` (Highbury & Islington, Angel). Default `940GZZLUHAI`. One row per station, line and direction, four rows at most. Find ids with `https://api.tfl.gov.uk/StopPoint/Search/<name>?modes=tube` |
-| `KIOSK_WEATHER_PLACE` | weather tile | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once (Open-Meteo geocoding) and cached; an unknown or ambiguous name shows as a warning. Default London |
-| `KIOSK_TFL_APP_KEY` | tube tile | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
+| `KIOSK_UNITS` | all pages | Units everywhere: `uk` (default: °C, miles, mph), `metric` (°C, km, km/h) or `us` (°F, miles, mph). Power stays in kW/W. An unknown value falls back to `uk` and shows a warning |
+| `KIOSK_TUBE_LINES` | Home, Travel | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
+| `KIOSK_TUBE_STOP` | Tube | Comma-separated StopPoint ids for the Tube page's departures, in display order, e.g. `940GZZLUHAI,940GZZLUAGL` (Highbury & Islington, Angel). Default `940GZZLUHAI`. One row per station, line and direction, four rows at most. Find ids with `https://api.tfl.gov.uk/StopPoint/Search/<name>?modes=tube` |
+| `KIOSK_WEATHER_PLACE` | Home, Weather | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once at startup (Open-Meteo geocoding); an unknown or ambiguous name shows as a warning. Default London |
+| `KIOSK_TFL_APP_KEY` | buses, tube | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
 
 Line ids are the lower-case names: `victoria`, `northern`, `piccadilly`, `elizabeth`,
 `dlr`, and the Overground lines `mildmay`, `windrush`, `weaver`, `suffragette`,
@@ -225,7 +161,7 @@ A provider adds its own checks, such as a budget running low, by implementing
 token expires, so a dead token appears as `login_needed` on the first refresh that fails.
 `auth.issued_at` comes from the `*_ISSUED_AT` variable that the credentials CLI sets when it logs in (the provider's `issued_at_var`).
 The response is built from the structs in `data/src/health.rs` (fields that are null are
-left out); `browser/src/types/health.d.ts` mirrors them, so change both together.
+left out); `slint/src/health.rs` reads them, so change both together.
 
 Each provider polls on its own thread and the HTTP server answers on another; the
 states and bookkeeping sit behind one mutex. It replaced a Python (asyncio) version to
@@ -260,10 +196,8 @@ password, and a captcha if Porsche wants one, then sets these `browser` service 
 | `PORSCHE_VIN` | set by the same login if the account has more than one EV |
 | `PORSCHE_POLL_MINUTES` | optional, default 15; set it yourself in the dashboard |
 
-The tile `browser/src/tiles/taycan.ts` (`KioskTiles.taycan`, all three zones) shows it,
-and `browser/www/taycan.html` previews it. The dashboard shows it on Home (pair) and
-Garage (hero). The tile also sends `kiosk:value` events (`taycan.battery`), which
-drive Garage's bezel ring.
+The dashboard shows it on Home (pair) and Garage (hero, with the battery as the bezel
+ring).
 
 The Garage hero also shows the car's front-view picture: the transparent studio render
 in your car's colour that the My Porsche app uses (`/connect/v1/vehicles/<VIN>/pictures`,
@@ -288,7 +222,8 @@ every 5 minutes. To set it up:
 3. Optional: `WIRELESSTAG_TAGS=Living room,Bedroom,Loft` picks tags and their order.
 
 Only the selected Tag Manager's tags are returned. If the token stops working, the state
-becomes `login_needed`; run `kiosk-creds login wirelesstag` again.
+becomes `login_needed`; run `kiosk-creds login wirelesstag` again. No dashboard page shows these
+readings any more (Heating uses Home Assistant zones).
 
 ### Mill heaters (`mill`)
 
@@ -303,11 +238,10 @@ history, so none are shown.
    or just `address`, for example `MILL_HOST=Living room=192.168.86.37,Bedroom=192.168.86.40`.
    mDNS names may not resolve inside the container, so use IP addresses.
 
-The Heating page lists up to four heaters, each with its temperature, target and the watts it's
-drawing (green), or Idle / Off / Window when open-window detection has paused it. The House page
-stays Wireless Tag only. A heater that misses a poll keeps its last reading
-in the warning colour; after three misses in a row the warnings page names it
-(`heater_offline:<name>`). If none answers, the state becomes `unreachable`.
+The dashboard no longer has a page for Mill or Wireless Tag readings (Heating shows Home
+Assistant zones), but the provider still runs when `MILL_HOST` is set, and its issues show on
+the Warnings page: after three missed polls in a row a heater is `heater_offline:<name>`, and
+if none answers the state becomes `unreachable`.
 
 ### Home Assistant energy (`homeassistant`)
 
@@ -336,11 +270,11 @@ same `homeassistant` provider, which adds `zones` to `/homeassistant`: each zone
 temperature, target and whether it is heating. `kiosk-creds login homeassistant` lists your
 climate entities, writes `HA_ZONES`, and sets `KIOSK_HEATING_SOURCE=ha`. Each zone is named after
 its Home Assistant area (room). If a zone has no area, or two chosen zones share one, it uses the
-entity's name. To rename a zone, edit its `Name=` in `HA_ZONES`. That swaps the House
-and Mill Heating pages for one Heating page with a row per zone (up to five): a green dot while
-it heats, the temperature in amber once a zone stops answering, and muted when its heating is
-off. Without `KIOSK_HEATING_SOURCE=ha`, the old pages stay. Zones that miss three polls in a
-row show on the warnings page (`zone_offline:<name>`).
+entity's name. To rename a zone, edit its `Name=` in `HA_ZONES`. The Heating page has a row per
+zone (up to five): a green dot while it heats, the temperature in amber once a zone stops
+answering, and muted when its heating is off. (`KIOSK_HEATING_SOURCE` was for the old browser
+pages and is ignored now.) Zones that miss three polls in a row show on the Warnings page
+(`zone_offline:<name>`).
 
 ## Build a flashable image
 
@@ -378,13 +312,11 @@ for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also dro
 
 - **`config.txt`:** balenaOS defaults turn on `dtparam=i2c_arm` and `spi`, which claim DPI
   pins (GPIO 2/3, 7–11). Both are set off in the fleet config and `boot/config.txt`.
-- **HDMI:** Cog's DRM backend takes the first connected connector, so `cmdline.txt` disables
+- **HDMI:** DRM clients take the first connected connector, so `cmdline.txt` disables
   HDMI with `video=HDMI-A-1:d`.
 - **`/dev` in containers:** privileged balena containers get a snapshot of `/dev`. The
-  browser mounts devtmpfs so it sees the uinput touchscreen the touch daemon creates after the container starts. It
+  container mounts devtmpfs so it sees the uinput touchscreen the touch daemon creates after the container starts. It
   also runs its own udevd (with host networking) so libinput can classify the device.
-- **Libraries:** `cog` doesn't pull in `libgles2`; without it, the WebKit renderer crashes
-  in a loop.
 - **`balena preload`:** its Docker daemon refuses balenaOS's legacy BuildKit cache
   metadata, so `make-image.sh` deletes `docker/buildkit/{metadata,snapshots}.db` from the
   data partition first.
@@ -393,17 +325,15 @@ for the panel, and vc4 binds at about 12 s once `st7701` has probed. It also dro
 - **OS updates:** the custom `.dtbo` lives on the boot partition. After a balenaOS host OS
   update, check it's still in `/mnt/boot/overlays`.
 
-## EV charger tile
+## EV chargers
 
-`src/tiles/chargers.ts` (built to `www/tiles/chargers.js`, styled by
-`www/tiles/chargers.css`) shows free/total chargers at chosen sites, read from
+Garage's chargers cell shows how many chargers are free at chosen sites, read from
 [OEVM](https://github.com/MCRDavid/OEVM). OEVM collects about 50 UK operators' open-data
 feeds (required by the Public Charge Point Regulations 2023) and republishes them as
-static files on GitHub Pages, so the kiosk needs no keys. For each site the tile reads the
+static files on GitHub Pages, so the kiosk needs no keys. For each site the UI reads the
 daily detail file `data/loc/<xx>/<key>.json` and the hourly status shard
 `data/live/<xx>.json`, and combines them the way OEVM's own map does. Statuses are up to
-about an hour old. The hero row shows when they were read, and the tile flags them as
-stale after three hours. Operator data is used under the Open Government Licence; OEVM
+about an hour old; the cell's label turns to "Stale HH:MM" after three hours. Operator data is used under the Open Government Licence; OEVM
 lists each operator's attribution. Source London (TotalEnergies) publishes no feed, so
 it isn't covered.
 
@@ -435,10 +365,8 @@ ESB's 50 kW chargers on Brewery Rd (870 m):
 ]
 ```
 
-On pages that load `health.js`, the tile reports to `window.KioskHealth` as `chargers`:
-failed fetches, a missing or invalid `KIOSK_EV_SITES` (needs you), and OEVM statuses more
-than three hours old even when fetches succeed.
+The Warnings page shows `chargers` issues: failed fetches, a missing or invalid
+`KIOSK_EV_SITES` (needs you), and OEVM statuses more than three hours old even when fetches
+succeed.
 
-OEVM's `working` status (in service, availability not published) shows as a hollow
-light dot and doesn't count as free. Run `npm run build`, then open `www/chargers.html` in
-a desktop browser to see all three tile sizes with made-up data.
+OEVM's `working` status (in service, availability not published) doesn't count as free.

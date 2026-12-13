@@ -7,9 +7,10 @@ mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 # Mounting devtmpfs gives us the host's live device nodes instead.
 mount -t devtmpfs none /dev 2>/dev/null || echo "kiosk: devtmpfs mount failed; using container /dev"
 
-# The touch daemon and the data sidecar share this container with the browser, to
-# save a container's overhead each on the 512 MB Pi. cog runs in the foreground; if
-# it exits the container restarts. The other two are restarted here if they die.
+# The touch daemon and the data sidecar share this container with the UI, to
+# save a container's overhead each on the 512 MB Pi. kiosk-slint runs in the
+# foreground; if it exits the container restarts. The other two are restarted
+# here if they die.
 keep_running() {
     name=$1; shift
     while :; do
@@ -72,19 +73,8 @@ grep -qs "$TOUCH_NAME" /sys/class/input/*/name || echo "kiosk: touch device not 
 udevadm trigger --action=add
 udevadm settle --timeout=10
 
-# Pages can't read the environment, so hand every KIOSK_* variable (balena fleet
-# or device variables) to them as window.KIOSK_CONFIG in /srv/config.js.
-{
-    echo "window.KIOSK_CONFIG = {"
-    env | grep '^KIOSK_[A-Za-z0-9_]*=' | while IFS='=' read -r name value; do
-        value=$(printf '%s' "$value" | sed 's/\\/\\\\/g; s/"/\\"/g; s/</\\u003c/g')
-        printf '  "%s": "%s",\n' "$name" "$value"
-    done
-    echo "};"
-} > /srv/config.js
-
 # balenaOS leaves plymouthd (the boot splash) running for good, drawing to the
-# framebuffer and costing ~5% of a core. Once cog has the screen, ask it to quit,
+# framebuffer and costing ~5% of a core. Once the UI has the screen, ask it to quit,
 # keeping its last frame (--retain-splash) so nothing flashes. That's plymouth's
 # QUIT request on its abstract socket, which host networking lets us reach:
 # "Q", then \002, the argument's length with its NUL (2), and the argument \001.
@@ -98,19 +88,10 @@ udevadm settle --timeout=10
     fi
 ) &
 
-# The browser doesn't need the data sidecar's credentials in its environment.
+# The UI doesn't need the data sidecar's credentials in its environment. It reads
+# the KIOSK_* variables (balena fleet or device variables) itself.
 secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\|TAILSCALE\|HA\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
 
-# KIOSK_UI=slint runs the native Slint UI (every page, see slint/) in cog's
-# place. It reads KIOSK_* from the environment.
-if [ "${KIOSK_UI:-}" = slint ]; then
-    echo "kiosk: starting the Slint UI"
-    # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
-    exec env $secrets SLINT_BACKEND=linuxkms-software /usr/local/bin/kiosk-slint
-fi
-
-echo "kiosk: opening $KIOSK_URL"
+echo "kiosk: starting the dashboard"
 # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
-# Lean on memory (512 MB Pi): --doc-viewer trims WebKit's caches for network
-# resources, and there is only ever one page, so no back/forward page cache.
-exec env $secrets cog --platform=drm --doc-viewer --enable-page-cache=false ${COG_PLATFORM_PARAMS:+--platform-params="$COG_PLATFORM_PARAMS"} "$KIOSK_URL"
+exec env $secrets SLINT_BACKEND=linuxkms-software /usr/local/bin/kiosk-slint

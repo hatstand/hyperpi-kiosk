@@ -6,7 +6,7 @@ touchscreen on current kernels. The repo has two parts:
 - **`hyperpixel2r-touch`** (this crate, repo root): a userspace touchscreen driver for
   the HyperPixel 2.1 Round, written in Rust. It works on Raspberry Pi OS (KMS/Wayland)
   and in containers.
-- **[`balena/`](balena/)**: a balenaOS browser kiosk (Cog/WPE WebKit plus the touch
+- **[`balena/`](balena/)**: a balenaOS dashboard kiosk (a native Slint UI plus the touch
   driver), with a fixed display overlay that stops the Zero 2 W hanging at boot on
   balenaOS. It includes a script that builds a fully preloaded, flashable image.
 

@@ -9,7 +9,7 @@
 //! 3. the last good data is older than `stale_after` (`stale`), or nothing has
 //!    arrived since start (`no_data`).
 //!
-//! The JSON is the contract with the page (balena/browser/src/types/health.d.ts).
+//! The JSON is the contract with the UI (balena/slint/src/health.rs).
 
 use std::collections::HashMap;
 
