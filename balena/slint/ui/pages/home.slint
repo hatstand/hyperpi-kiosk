@@ -1,7 +1,7 @@
 // Home: clock and weather in the cap, both 153 directions in the hero, worst tube
 // line and Taycan battery in the pair. No date, no ring; the clock isn't a hero.
 
-import { Tokens, Cell, BusDir, WeatherCap } from "../tokens.slint";
+import { Tokens, Cell, BusDir, WeatherCap, WarnChip } from "../tokens.slint";
 import { Page, Hero, PairRow, PairCell, RouteBadge, WeatherIcon } from "../cells.slint";
 
 /// One direction of the 153: route and destination over "then …", next bus big on the right.
@@ -68,6 +68,9 @@ export component HomePage inherits Page {
     in property <BusDir> bus-b;
     in property <Cell> tube;
     in property <Cell> taycan;
+    in property <WarnChip> chip;
+    /// The chip opens the Warnings page.
+    callback chip-tapped();
     // Cap: a small clock, a divider, then the weather glance.
     HorizontalLayout {
         x: 110px;
@@ -121,6 +124,53 @@ export component HomePage inherits Page {
         PairCell { cell: taycan; }
     }
 
-    // The warning chip in the caption, when there are issues.
-    @children
+    // The warning chip in the caption, while there are issues: solid for needs
+    // you, outlined for soon.
+    if chip.shown : HorizontalLayout {
+        y: 392px;
+        width: 480px;
+        height: 32px;
+        alignment: center;
+        TouchArea {
+            max-width: 300px;
+            clicked => { root.chip-tapped(); }
+            Rectangle {
+                border-radius: 16px;
+                background: chip.needs-you ? Tokens.bad-bg : transparent;
+                border-width: chip.needs-you ? 0 : 1.5px;
+                border-color: Tokens.warn;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 7px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 4px;
+                            background: chip.needs-you ? Tokens.bad : transparent;
+                            border-width: chip.needs-you ? 0 : 1.5px;
+                            border-color: Tokens.warn;
+                        }
+                    }
+                    Text {
+                        text: chip.text;
+                        color: chip.needs-you ? Tokens.bad : Tokens.warn;
+                        font-size: Tokens.small-size;
+                        font-weight: 700;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if chip.more != "" : Text {
+                        text: chip.more;
+                        color: Tokens.secondary;
+                        font-size: Tokens.small-size;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                    }
+                }
+            }
+        }
+    }
 }

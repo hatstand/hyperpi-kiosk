@@ -3,7 +3,7 @@
 
 use slint::{Color, Image, ModelRc, SharedString, VecModel};
 
-use crate::config::{Config, Page};
+use crate::config::Page;
 use crate::view::{self, View, taycan};
 
 slint::include_modules!();
@@ -53,9 +53,8 @@ fn detail_dir(d: &view::bus::DetailDir) -> BusDetail {
 }
 
 /// Each shown page's position in the strip, and how many there are.
-pub fn slots(config: &Config, has_issues: bool) -> (Slots, i32) {
-    let shown: Vec<Page> = config
-        .pages
+pub fn slots(pages: &[Page], has_issues: bool) -> (Slots, i32) {
+    let shown: Vec<Page> = pages
         .iter()
         .copied()
         .filter(|p| *p != Page::Warnings || has_issues)
@@ -79,7 +78,10 @@ pub fn slots(config: &Config, has_issues: bool) -> (Slots, i32) {
     (slots, shown.len() as i32)
 }
 
-pub fn apply(ui: &Kiosk, v: &View) {
+/// Copies the view in. `pages` is KIOSK_PAGES, for placing the Warnings page
+/// while there are issues.
+pub fn apply(ui: &Kiosk, v: &View, pages: &[Page]) {
+    apply_warnings(ui, &v.warnings, pages);
     ui.set_home_weather(WeatherCap {
         icon: s(v.home.weather.icon),
         temp: s(&v.home.weather.temp),
@@ -187,4 +189,58 @@ pub fn apply(ui: &Kiosk, v: &View) {
     ui.set_energy_power(cell(&v.energy.power));
     ui.set_energy_today(cell(&v.energy.today));
     ui.set_energy_cost(cell(&v.energy.cost));
+}
+
+fn apply_warnings(ui: &Kiosk, w: &view::warnings::Warnings, pages: &[Page]) {
+    ui.set_home_chip(
+        w.chip
+            .as_ref()
+            .map_or_else(WarnChip::default, |c| WarnChip {
+                shown: true,
+                needs_you: c.needs_you,
+                text: s(&c.text),
+                more: s(&c.more),
+            }),
+    );
+
+    // Keep the open detail on the same issue as rows come and go.
+    let old = ui.get_warnings();
+    let open = usize::try_from(ui.get_warnings_open())
+        .ok()
+        .and_then(|i| slint::Model::row_data(&old.rows, i))
+        .and_then(|r| w.rows.iter().position(|n| n.key == r.key.as_str()))
+        .map_or(-1, |i| i as i32);
+    ui.set_warnings(Warnings {
+        rows: list(
+            w.rows
+                .iter()
+                .map(|r| WarnRow {
+                    key: s(&r.key),
+                    needs_you: r.needs_you,
+                    meta: s(&r.meta),
+                    title: s(&r.title),
+                    fix: s(&r.fix),
+                    detail: s(&r.detail),
+                    facts: s(&r.facts),
+                    fix_lead: s(&r.fix_lead),
+                    fix_code: s(&r.fix_code),
+                })
+                .collect(),
+        ),
+        needs_you: w.needs_you as i32,
+        soon: w.soon as i32,
+        caption: s(&w.caption),
+        checked: s(&w.checked),
+    });
+    ui.set_warnings_open(open);
+
+    // The Warnings page is in the strip only while there are issues.
+    let (slots, count) = slots(pages, !w.rows.is_empty());
+    if ui.get_slots() != slots {
+        ui.set_slots(slots);
+        ui.set_count(count);
+        if ui.get_page() >= count {
+            ui.invoke_go(count - 1);
+        }
+    }
 }

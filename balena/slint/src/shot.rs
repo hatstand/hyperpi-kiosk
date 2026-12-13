@@ -26,7 +26,8 @@ impl Platform for Shot {
     }
 }
 
-pub fn screenshot(out: &str, page: Page) -> Result<(), PlatformError> {
+/// `open` opens that Warnings row's detail panel.
+pub fn screenshot(out: &str, page: Page, open: Option<i32>) -> Result<(), PlatformError> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(PhysicalSize::new(SIZE, SIZE));
     slint::platform::set_platform(Box::new(Shot {
@@ -37,15 +38,18 @@ pub fn screenshot(out: &str, page: Page) -> Result<(), PlatformError> {
     // Default settings (every page), the demo readings, and the clock at 18:42.
     let config = Config::from_vars(|_| None);
     let ui = ui::Kiosk::new()?;
-    let (slots, count) = ui::slots(&config, false);
-    ui.set_slots(slots);
-    ui.set_count(count);
     ui.set_clock("18:42".into());
     ui.set_weather_place(config.weather_label().into());
     let now = Utc::now();
-    ui::apply(&ui, &view::view(&demo::readings(now), &config, now));
-    let index = ui::slots(&config, false).0;
-    ui.invoke_go(slot(&index, page));
+    ui::apply(
+        &ui,
+        &view::view(&demo::readings(now), &config, now),
+        &config.pages,
+    );
+    ui.invoke_go(slot(&ui.get_slots(), page));
+    if let Some(i) = open {
+        ui.set_warnings_open(i);
+    }
     ui.show()?;
 
     // The page change animates; let it finish before drawing.

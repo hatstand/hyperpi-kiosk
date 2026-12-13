@@ -11,11 +11,9 @@ pub const LONDON: (f64, f64) = (51.5074, -0.1278);
 pub struct Located {
     pub lat: f64,
     pub lon: f64,
-    #[allow(dead_code)] // read by the warnings page, which lands next
     pub problem: Option<PlaceProblem>,
 }
 
-#[allow(dead_code)]
 pub enum PlaceProblem {
     NotFound,
     /// The matches' descriptions, best first; the best is used.

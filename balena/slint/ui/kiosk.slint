@@ -3,7 +3,7 @@
 // at slot -1, off the strip. Rust (src/ui.rs) fills in every page's data and the
 // slots; this file lays them out and handles the swipe.
 
-import { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots } from "tokens.slint";
+import { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
 import { HomePage } from "pages/home.slint";
 import { TravelPage } from "pages/travel.slint";
 import { TubePage } from "pages/tube.slint";
@@ -11,8 +11,9 @@ import { GaragePage } from "pages/garage.slint";
 import { WeatherPage } from "pages/weather.slint";
 import { HeatingPage } from "pages/heating.slint";
 import { EnergyPage } from "pages/energy.slint";
+import { WarningsPage } from "pages/warnings.slint";
 
-export { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots }
+export { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
 
 export component Kiosk inherits Window {
     width: 480px;
@@ -46,6 +47,10 @@ export component Kiosk inherits Window {
     in property <Cell> energy-power;
     in property <Cell> energy-today;
     in property <Cell> energy-cost;
+    in property <WarnChip> home-chip;
+    in property <Warnings> warnings;
+    /// The open warning's row, or -1.
+    in-out property <int> warnings-open: -1;
 
     // --- Pager --------------------------------------------------------------------
     in property <Slots> slots;
@@ -143,6 +148,11 @@ export component Kiosk inherits Window {
                 bus-b: root.home-bus-b;
                 tube: root.home-tube;
                 taycan: root.home-taycan;
+                chip: root.home-chip;
+                chip-tapped => {
+                    root.touched();
+                    root.go(root.slots.warnings);
+                }
             }
             if root.slots.travel >= 0 : TravelPage {
                 x: root.slots.travel * 480px;
@@ -179,6 +189,11 @@ export component Kiosk inherits Window {
                 power: root.energy-power;
                 today: root.energy-today;
                 cost: root.energy-cost;
+            }
+            if root.slots.warnings >= 0 : WarningsPage {
+                x: root.slots.warnings * 480px;
+                w: root.warnings;
+                open <=> root.warnings-open;
             }
         }
     }

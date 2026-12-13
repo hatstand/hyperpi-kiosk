@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 
 use crate::config::{Config, Page};
+use crate::health::{Health, Issue, Severity, Source};
 use crate::sources::Sources;
-use crate::sources::weather::LONDON;
+use crate::sources::weather::{LONDON, PlaceProblem};
 use crate::view::{self, Readings, View, bus};
 
 const BUS_EVERY: Duration = Duration::from_secs(30);
@@ -24,6 +25,8 @@ const PICTURE_RETRY: Duration = Duration::from_secs(3600);
 /// OEVM detail files change once a day.
 const OEVM_DETAIL_EVERY: Duration = Duration::from_secs(6 * 3600);
 const HOME_ASSISTANT_EVERY: Duration = Duration::from_secs(30);
+/// The sidecar's /health; also tells us when the sidecar itself is down.
+const HEALTH_EVERY: Duration = Duration::from_secs(30);
 /// Minutes count down, and data goes stale, between fetches.
 const REDRAW_EVERY: Duration = Duration::from_secs(15);
 
@@ -61,6 +64,7 @@ struct Tasks {
     porsche: Task,
     chargers: Task,
     home_assistant: Task,
+    health: Task,
 }
 
 impl Tasks {
@@ -75,6 +79,7 @@ impl Tasks {
             porsche: Task::new(any(&[Page::Home, Page::Garage])),
             chargers: Task::new(any(&[Page::Garage]) && c.ev_sites.is_some()),
             home_assistant: Task::new(any(&[Page::Energy, Page::Heating])),
+            health: Task::new(c.shows(Page::Warnings)),
         }
     }
 
@@ -88,6 +93,7 @@ impl Tasks {
             &self.porsche,
             &self.chargers,
             &self.home_assistant,
+            &self.health,
         ]
         .into_iter()
         .filter_map(|t| t.due)
@@ -106,9 +112,11 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
     let mut shown: Option<View> = None;
     let mut picture_failed: Option<(String, Instant)> = None;
     let mut oevm = Oevm::default();
-    let (sites, _) = view::chargers::parse_sites(config.ev_sites.as_deref());
+    let (sites, listed) = view::chargers::parse_sites(config.ev_sites.as_deref());
+    let charger_config = view::chargers::config_issues(config.ev_sites.as_deref(), &sites, listed);
     r.chargers.results = vec![None; sites.len()];
     r.chargers.sites = sites;
+    let mut health = start_health(config, &tasks, charger_config.clone());
 
     loop {
         let t = Instant::now();
@@ -117,11 +125,13 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             tasks.closures.again(t, CLOSURES_EVERY);
         }
         if tasks.bus.ready(t) {
-            poll_bus(&sources, &mut r.bus);
+            poll_bus(&sources, &mut r.bus, &mut health);
             tasks.bus.again(t, BUS_EVERY);
         }
         if tasks.tube_status.ready(t) {
-            match sources.line_status(&config.tube_lines) {
+            let got = sources.line_status(&config.tube_lines);
+            tfl_health(&mut health, config, got.as_ref().err());
+            match got {
                 Ok(lines) => {
                     r.tube.lines = Some(lines);
                     r.tube.lines_error = false;
@@ -134,11 +144,11 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             tasks.tube_status.again(t, TUBE_STATUS_EVERY);
         }
         if tasks.departures.ready(t) {
-            poll_departures(&sources, config, &mut r);
+            poll_departures(&sources, config, &mut r, &mut health);
             tasks.departures.again(t, DEPARTURES_EVERY);
         }
         if tasks.weather.ready(t) {
-            let ok = poll_weather(&sources, config, &mut place, &mut r);
+            let ok = poll_weather(&sources, config, &mut place, &mut r, &mut health);
             tasks
                 .weather
                 .again(t, if ok { WEATHER_EVERY } else { WEATHER_RETRY });
@@ -151,7 +161,14 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             tasks.porsche.again(t, PORSCHE_EVERY);
         }
         if tasks.chargers.ready(t) {
-            oevm.poll(&sources, config, &mut r.chargers);
+            let failed = oevm.poll(&sources, config, &mut r.chargers);
+            match failed {
+                Some(why) => health.failed(Source::Chargers, &why),
+                None => health.ok(Source::Chargers, Utc::now()),
+            }
+            let mut issues = charger_config.clone();
+            issues.extend(view::chargers::stale_issues(&r.chargers, Utc::now()));
+            health.issues(Source::Chargers, issues);
             tasks.chargers.again(t, config.ev_every);
         }
         if tasks.home_assistant.ready(t) {
@@ -162,6 +179,19 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             );
             tasks.home_assistant.again(t, HOME_ASSISTANT_EVERY);
         }
+        if tasks.health.ready(t) {
+            match sources.health() {
+                Ok(report) => health.sidecar_ok(report, Utc::now()),
+                Err(e) => {
+                    log(&format!("health: sidecar unreachable: {e}"));
+                    health.sidecar_failed();
+                }
+            }
+            tasks.health.again(t, HEALTH_EVERY);
+        }
+        if config.shows(Page::Warnings) {
+            r.health = health.report(Utc::now());
+        }
 
         let v = view::view(&r, config, Utc::now());
         if shown.as_ref() != Some(&v) {
@@ -171,6 +201,67 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             }
         }
         thread::sleep(tasks.next().saturating_duration_since(Instant::now()));
+    }
+}
+
+/// Tracks the sources the shown pages use, with the browser's stale times.
+fn start_health(config: &Config, tasks: &Tasks, chargers: Vec<Issue>) -> Health {
+    let mut h = Health::new(Utc::now());
+    if tasks.bus.due.is_some() {
+        h.track(Source::Bus, Duration::from_secs(bus::STALE_SECS as u64));
+    }
+    if tasks.tube_status.due.is_some() || tasks.departures.due.is_some() {
+        h.track(Source::Tfl, 3 * TUBE_STATUS_EVERY);
+    }
+    if tasks.weather.due.is_some() {
+        h.track(Source::Weather, 3 * WEATHER_EVERY);
+    }
+    if config.shows(Page::Garage) {
+        h.track(Source::Chargers, 3 * config.ev_every);
+        h.issues(Source::Chargers, chargers);
+    }
+    if let Some(raw) = &config.units_unknown {
+        h.track(Source::Units, Duration::from_secs(86_400));
+        h.ok(Source::Units, Utc::now());
+        h.issues(
+            Source::Units,
+            vec![
+                Issue::new("unknown_units", Severity::NeedsYou, "Unknown KIOSK_UNITS")
+                    .detail(format!(
+                        "KIOSK_UNITS \"{raw}\" isn't a unit system, so the kiosk shows UK units."
+                    ))
+                    .fix_text(
+                        "Set KIOSK_UNITS in balena to uk, metric or us, or delete it for uk.",
+                    ),
+            ],
+        );
+    }
+    h
+}
+
+/// One TfL request's result; a rejected app key needs you.
+fn tfl_health(h: &mut Health, config: &Config, err: Option<&String>) {
+    match err {
+        None => {
+            h.ok(Source::Tfl, Utc::now());
+            h.issues(Source::Tfl, vec![]);
+        }
+        Some(e) => {
+            h.failed(Source::Tfl, e);
+            if config.tfl_key.is_some() && (e == "HTTP 401" || e == "HTTP 403") {
+                h.issues(
+                    Source::Tfl,
+                    vec![
+                        Issue::new(
+                            "app_key_rejected",
+                            Severity::NeedsYou,
+                            "TfL app key rejected",
+                        )
+                        .fix_text("Check KIOSK_TFL_APP_KEY in balena device variables"),
+                    ],
+                );
+            }
+        }
     }
 }
 
@@ -192,8 +283,8 @@ fn poll_closures(sources: &Sources, b: &mut bus::Bus) {
     }
 }
 
-fn poll_bus(sources: &Sources, b: &mut bus::Bus) {
-    let mut ok = true;
+fn poll_bus(sources: &Sources, b: &mut bus::Bus, health: &mut Health) {
+    let mut failure = None;
     for (i, dir) in bus::DIRECTIONS.iter().enumerate() {
         let (stop, skipped) = b.choose(i);
         match sources.arrivals(dir.stops[stop].id) {
@@ -212,7 +303,7 @@ fn poll_bus(sources: &Sources, b: &mut bus::Bus) {
             }
             Err(e) => {
                 log(&format!("bus: arrivals {} failed: {e}", dir.stops[stop].id));
-                ok = false;
+                failure = Some(e);
                 if b.arrivals[i].as_ref().is_none_or(|a| a.stop != stop) {
                     b.arrivals[i] = Some(bus::Arrivals {
                         stop,
@@ -223,22 +314,32 @@ fn poll_bus(sources: &Sources, b: &mut bus::Bus) {
             }
         }
     }
-    if ok {
-        b.ok_at = Some(Utc::now());
+    match failure {
+        None => {
+            b.ok_at = Some(Utc::now());
+            health.ok(Source::Bus, Utc::now());
+        }
+        Some(e) => health.failed(Source::Bus, &e),
     }
 }
 
-fn poll_departures(sources: &Sources, config: &Config, r: &mut Readings) {
+fn poll_departures(sources: &Sources, config: &Config, r: &mut Readings, health: &mut Health) {
+    let mut failed = None;
     let results: Vec<_> = config
         .tube_stops
         .iter()
         .map(|s| {
             sources
                 .arrivals(s)
-                .inspect_err(|e| log(&format!("tube departures {s}: {e}")))
+                .inspect_err(|e| {
+                    log(&format!("tube departures {s}: {e}"));
+                    failed.get_or_insert_with(|| e.clone());
+                })
                 .ok()
         })
         .collect();
+    // One health result per poll: ok only if every stop answered.
+    tfl_health(health, config, failed.as_ref());
     if results.iter().all(Option::is_none) {
         r.tube.departures_error = true; // keep the previous list
         return;
@@ -254,15 +355,20 @@ fn poll_weather(
     config: &Config,
     place: &mut Option<(f64, f64)>,
     r: &mut Readings,
+    health: &mut Health,
 ) -> bool {
     if place.is_none()
         && let Some(query) = &config.weather_place
     {
         match sources.geocode(query) {
-            Ok(found) => *place = Some((found.lat, found.lon)),
+            Ok(found) => {
+                *place = Some((found.lat, found.lon));
+                health.issues(Source::Weather, place_issue(query, found.problem));
+            }
             Err(e) => {
                 log(&format!("weather: geocoding failed: {e}"));
                 r.weather.failing = true;
+                health.failed(Source::Weather, "geocoding failed");
                 return false;
             }
         }
@@ -273,13 +379,46 @@ fn poll_weather(
             r.weather.forecast = Some(f);
             r.weather.ok_at = Some(Utc::now());
             r.weather.failing = false;
+            health.ok(Source::Weather, Utc::now());
             true
         }
         Err(e) => {
             log(&format!("weather: {e}"));
             r.weather.failing = true;
+            health.failed(Source::Weather, "Open-Meteo unreachable");
             false
         }
+    }
+}
+
+fn place_issue(query: &str, problem: Option<PlaceProblem>) -> Vec<Issue> {
+    const FIX: &str = "Set KIOSK_WEATHER_PLACE in balena to a town or district, adding the country or region if the name is common, e.g. \"Islington, GB\" or \"Richmond, England\".";
+    match problem {
+        None => vec![],
+        Some(PlaceProblem::NotFound) => vec![
+            Issue::new(
+                "unknown_place",
+                Severity::NeedsYou,
+                "Weather place not found",
+            )
+            .detail(format!(
+                "No place matches KIOSK_WEATHER_PLACE \"{query}\", so the tile shows London."
+            ))
+            .fix_text(FIX),
+        ],
+        Some(PlaceProblem::Ambiguous(options)) => vec![
+            Issue::new(
+                "ambiguous_place",
+                Severity::NeedsYou,
+                "Weather place is ambiguous",
+            )
+            .detail(format!(
+                "KIOSK_WEATHER_PLACE \"{query}\" matches several places ({}). Showing {}.",
+                options.join("; "),
+                options.first().map_or("the first", String::as_str)
+            ))
+            .fix_text(FIX),
+        ],
     }
 }
 
@@ -319,7 +458,14 @@ struct Oevm {
 
 impl Oevm {
     /// Every site; sites in the same shard share one status file per round.
-    fn poll(&mut self, sources: &Sources, config: &Config, c: &mut view::chargers::Chargers) {
+    /// Returns why, when some sites failed.
+    fn poll(
+        &mut self,
+        sources: &Sources,
+        config: &Config,
+        c: &mut view::chargers::Chargers,
+    ) -> Option<String> {
+        let mut failures = vec![];
         let base = &config.ev_base;
         let mut shards: std::collections::HashMap<String, Option<crate::sources::oevm::Live>> =
             std::collections::HashMap::new();
@@ -359,6 +505,7 @@ impl Oevm {
                         }
                         Err(e) => {
                             log(&format!("chargers: {key}: {e}"));
+                            failures.push(e);
                             failed = true;
                             break;
                         }
@@ -372,5 +519,13 @@ impl Oevm {
                 c.results[i] = Some(view::chargers::merge(&parts)); // else keep the previous answer
             }
         }
+        (!failures.is_empty()).then(|| {
+            format!(
+                "{} of {} sites: {}",
+                failures.len(),
+                c.sites.len(),
+                failures[0]
+            )
+        })
     }
 }

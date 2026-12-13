@@ -7,6 +7,7 @@ use chrono::{DateTime, Local, Utc};
 use serde_json::Value;
 
 use super::{Cell, MUTED, NORMAL, WARN};
+use crate::health::{Issue, Severity};
 use crate::sources::oevm::{Detail, Evse, Live};
 
 /// OEVM refreshes hourly; after three hours without newer statuses, say so.
@@ -258,6 +259,79 @@ pub fn cell(c: &Chargers, now: DateTime<Utc>) -> Cell {
         tone: NORMAL,
         bar: None,
     }
+}
+
+const SET_SITES: &str =
+    "Set the KIOSK_EV_SITES device variable in balena (see balena/README.md, EV charger tile).";
+
+/// Settings problems, for John to fix on the device.
+pub fn config_issues(raw: Option<&str>, sites: &[Site], listed: Option<usize>) -> Vec<Issue> {
+    let issue = |code, severity, title: &str| Issue::new(code, severity, title).fix_text(SET_SITES);
+    let Some(_) = raw else {
+        return vec![issue(
+            "not_configured",
+            Severity::NeedsYou,
+            "No charger sites set",
+        )];
+    };
+    let Some(listed) = listed else {
+        return vec![issue(
+            "bad_config",
+            Severity::NeedsYou,
+            "Charger sites setting isn't valid JSON",
+        )];
+    };
+    if sites.is_empty() {
+        return vec![
+            issue("bad_config", Severity::NeedsYou, "No usable charger sites")
+                .detail("No entry in KIOSK_EV_SITES has a 16-hex-digit oevm key."),
+        ];
+    }
+    let skipped = listed.saturating_sub(sites.len());
+    if skipped > 0 {
+        let s = if skipped == 1 { "" } else { "s" };
+        return vec![
+            issue(
+                "bad_site",
+                Severity::Soon,
+                &format!("{skipped} charger site{s} skipped"),
+            )
+            .detail("Entries without a 16-hex-digit oevm key are ignored."),
+        ];
+    }
+    vec![]
+}
+
+/// OEVM can fall behind while our fetches still work, so check the statuses' own time.
+pub fn stale_issues(c: &Chargers, now: DateTime<Utc>) -> Vec<Issue> {
+    let old: Vec<(&Site, DateTime<Utc>)> = c
+        .sites
+        .iter()
+        .zip(&c.results)
+        .filter_map(|(s, r)| Some((s, r.as_ref()?.at?)))
+        .filter(|(_, at)| (now - *at).num_seconds() > STALE_SECS)
+        .collect();
+    let Some(oldest) = old.iter().map(|(_, at)| *at).min() else {
+        return vec![];
+    };
+    let names: Vec<&str> = old
+        .iter()
+        .map(|(s, _)| s.name.as_deref().unwrap_or(&s.oevm[0]))
+        .collect();
+    vec![
+        Issue::new(
+            "source_stale",
+            Severity::Soon,
+            format!(
+                "Charger statuses {} h old",
+                ((now - oldest).num_minutes() as f64 / 60.0).round()
+            ),
+        )
+        .detail(format!(
+            "OEVM hasn't published newer statuses for {}. It refreshes hourly; the operator's feed or OEVM's refresh may be down.",
+            names.join(", ")
+        )),
+    ]
 }
 
 #[cfg(test)]

@@ -144,14 +144,15 @@ of `KIOSK_TUBE_LINES`; the Tube page shows the next trains from each
 
 `KIOSK_UI=slint` (device variable) runs `kiosk-slint` from [`slint/`](slint) instead of Cog:
 a Rust binary drawing straight to the display with Slint's software renderer, at about a
-tenth of WebKit's memory. It has Home, Travel, Tube, Garage, Weather, Heating and Energy,
-and reads the same variables as the pages below (`KIOSK_PAGES`, `KIOSK_HOME_AFTER_S`,
+tenth of WebKit's memory. It has Home, Travel, Tube, Garage, Weather, Heating, Energy and
+Warnings, and reads the same variables as the pages below (`KIOSK_PAGES`, `KIOSK_HOME_AFTER_S`,
 `KIOSK_UNITS`, `KIOSK_TUBE_*`, `KIOSK_WEATHER_PLACE`, `KIOSK_EV_*`) plus the local data
-server. Not yet ported: the Warnings page and its Home chip. Heating is the Home Assistant
-zones page only; the old House and Mill pages aren't ported.
+server. Warnings and Home's chip follow the same health rules as the browser (sidecar
+`/health` plus the sources it polls itself; see "Source health" above). Heating is the Home
+Assistant zones page only; the old House and Mill pages aren't ported.
 
 `kiosk-slint --screenshot out.png --page garage` renders a page with demo data, without a
-display; CI uploads every page as the `slint-screenshots` artifact.
+display (`--page warnings --open 0` opens the first warning's detail); CI uploads every page as the `slint-screenshots` artifact.
 
 ### Page and tile settings
 

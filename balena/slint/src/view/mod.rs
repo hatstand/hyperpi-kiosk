@@ -7,12 +7,14 @@ pub mod chargers;
 pub mod energy;
 pub mod taycan;
 pub mod tube;
+pub mod warnings;
 pub mod weather;
 pub mod zones;
 
 use chrono::{DateTime, Utc};
 
 use crate::config::Config;
+use crate::health::SourceHealth;
 use crate::sources::sidecar::{HomeAssistant, Porsche};
 
 /// Everything the poller has read.
@@ -27,6 +29,8 @@ pub struct Readings {
     /// The Taycan's picture, once fetched for the path /porsche names.
     pub picture: Option<taycan::Picture>,
     pub chargers: chargers::Chargers,
+    /// The merged health report, newest.
+    pub health: Vec<SourceHealth>,
 }
 
 /// Tones, as kiosk.slint's Tokens.tone-color() reads them.
@@ -85,6 +89,7 @@ pub struct View {
     pub weather: weather::Hero,
     pub heating: zones::Zones,
     pub energy: Energy,
+    pub warnings: warnings::Warnings,
 }
 
 pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
@@ -117,5 +122,6 @@ pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
             today: energy::cell(r.home_assistant.as_ref(), energy::Which::Today, now),
             cost: energy::cell(r.home_assistant.as_ref(), energy::Which::Cost, now),
         },
+        warnings: warnings::warnings(&r.health, now),
     }
 }

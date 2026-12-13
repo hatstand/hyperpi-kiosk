@@ -129,3 +129,32 @@ export struct ZoneRow {
     value: string,
     tone: int,
 }
+
+/// Home's warning chip: the worst issue, and "· +2" for the rest.
+export struct WarnChip {
+    shown: bool,
+    needs-you: bool,
+    text: string,
+    more: string,
+}
+
+/// One issue on the Warnings page, with its detail panel's text.
+export struct WarnRow {
+    key: string,
+    needs-you: bool,
+    meta: string,
+    title: string,
+    fix: string,
+    detail: string,
+    facts: string,
+    fix-lead: string,
+    fix-code: string,
+}
+
+export struct Warnings {
+    rows: [WarnRow],
+    needs-you: int,
+    soon: int,
+    caption: string,
+    checked: string,
+}

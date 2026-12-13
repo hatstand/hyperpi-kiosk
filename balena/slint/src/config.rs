@@ -57,7 +57,6 @@ pub struct Config {
     pub home_after: Option<Duration>,
     pub units: Units,
     /// KIOSK_UNITS when it isn't a unit system (shown as a warning).
-    #[allow(dead_code)] // read by the warnings page, which lands next
     pub units_unknown: Option<String>,
     pub tfl_key: Option<String>,
     pub tube_lines: Vec<String>,

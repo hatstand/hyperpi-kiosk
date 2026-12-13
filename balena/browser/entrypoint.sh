@@ -101,8 +101,8 @@ udevadm settle --timeout=10
 # The browser doesn't need the data sidecar's credentials in its environment.
 secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\|TAILSCALE\|HA\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
 
-# KIOSK_UI=slint runs the native Slint UI (every page but Warnings so far, see
-# slint/) in cog's place. It reads KIOSK_* from the environment.
+# KIOSK_UI=slint runs the native Slint UI (every page, see slint/) in cog's
+# place. It reads KIOSK_* from the environment.
 if [ "${KIOSK_UI:-}" = slint ]; then
     echo "kiosk: starting the Slint UI"
     # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments
