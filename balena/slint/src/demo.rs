@@ -156,8 +156,8 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
             status: "ok".into(),
             power_w: Some(1432.0),
             power_at: Some(now),
-            energy_kwh: Some(9.4),
-            cost: Some(2.61),
+            energy_kwh: Some(14.6),
+            cost: Some(3.65),
             currency: Some("GBP".into()),
             zones: vec![
                 zone("Living room", 20.5, "heating", now),

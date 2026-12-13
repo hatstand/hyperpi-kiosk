@@ -16,9 +16,34 @@ pub enum Which {
     Cost,
 }
 
+/// A pair cell is 116 px inside its padding, which holds three bold digits
+/// and a "kWh", or five glyphs with no unit, before the value elides. So drop
+/// the detail that matters least at a glance rather than shrink the type.
+///
+/// Today's usage: "7.3" below 10 kWh, whole kWh from there ("14"), and from
+/// 100 kWh (a day with a home car charge) the unit moves up into the label.
+fn kwh(k: f64) -> (String, &'static str, &'static str) {
+    if k < 9.95 {
+        (format!("{k:.1}"), "kWh", "Today")
+    } else if k < 99.5 {
+        (format!("{k:.0}"), "kWh", "Today")
+    } else {
+        (format!("{k:.0}"), "", "Today kWh")
+    }
+}
+
+/// Cost: pence below 10 ("£2.61"), whole units from there ("£13").
+fn money(c: f64, symbol: &str) -> String {
+    if c < 9.995 {
+        format!("{symbol}{c:.2}")
+    } else {
+        format!("{symbol}{c:.0}")
+    }
+}
+
 /// `ha`: None before the first answer, Some(Err) when the sidecar is unreachable.
 pub fn cell(ha: Option<&Result<HomeAssistant, ()>>, which: Which, now: DateTime<Utc>) -> Cell {
-    let label = match which {
+    let mut label = match which {
         Which::Power => "Using now",
         Which::Today => "Today",
         Which::Cost => "Cost",
@@ -36,13 +61,17 @@ pub fn cell(ha: Option<&Result<HomeAssistant, ()>>, which: Which, now: DateTime<
                 (format!("{:.1}", w / 1000.0), "kW".into())
             }
         }),
-        Which::Today => s.energy_kwh.map(|k| (format!("{k:.1}"), "kWh".into())),
+        Which::Today => s.energy_kwh.map(|k| {
+            let (value, unit, today) = kwh(k);
+            label = today;
+            (value, unit.into())
+        }),
         Which::Cost => s.cost.map(|c| match s.currency.as_deref() {
-            Some("GBP") => (format!("£{c:.2}"), String::new()),
-            Some("EUR") => (format!("€{c:.2}"), String::new()),
-            Some("USD") => (format!("${c:.2}"), String::new()),
-            Some(other) => (format!("{c:.2}"), other.to_owned()),
-            None => (format!("{c:.2}"), String::new()),
+            Some("GBP") => (money(c, "£"), String::new()),
+            Some("EUR") => (money(c, "€"), String::new()),
+            Some("USD") => (money(c, "$"), String::new()),
+            Some(other) => (money(c, ""), other.to_owned()),
+            None => (money(c, ""), String::new()),
         }),
     });
     match (state, value) {
@@ -111,6 +140,25 @@ mod tests {
         );
         assert_eq!(cell(Some(&ha), Which::Today, now).value, "7.3");
         assert_eq!(cell(Some(&ha), Which::Cost, now).value, "£2.10");
+    }
+
+    #[test]
+    fn today_drops_detail_as_it_grows() {
+        assert_eq!(kwh(0.04), ("0.0".into(), "kWh", "Today"));
+        assert_eq!(kwh(9.94), ("9.9".into(), "kWh", "Today"));
+        // Would round to "10.0", four glyphs.
+        assert_eq!(kwh(9.96), ("10".into(), "kWh", "Today"));
+        assert_eq!(kwh(14.6), ("15".into(), "kWh", "Today"));
+        assert_eq!(kwh(99.6), ("100".into(), "", "Today kWh"));
+        assert_eq!(kwh(123.4), ("123".into(), "", "Today kWh"));
+    }
+
+    #[test]
+    fn cost_drops_pence_from_ten() {
+        assert_eq!(money(2.61, "£"), "£2.61");
+        assert_eq!(money(9.996, "£"), "£10");
+        assert_eq!(money(12.61, "£"), "£13");
+        assert_eq!(money(123.4, "£"), "£123");
     }
 
     #[test]
