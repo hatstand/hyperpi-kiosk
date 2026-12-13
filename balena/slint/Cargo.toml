@@ -1,7 +1,6 @@
-# Prototype: the kiosk's Home page (and Energy, to try swiping) as a native Slint
-# UI instead of Cog/WPE WebKit, to measure how much memory a native UI saves on
-# the 512 MB Pi Zero 2 W. Not used by default: the browser image starts it in
-# place of cog only when KIOSK_UI=slint (see browser/entrypoint.sh).
+# The kiosk's dashboard as a native Slint UI. It replaced Cog/WPE WebKit to save
+# memory on the 512 MB Pi Zero 2 W (about 10 MB against WebKit's ~107 MB); the
+# image's entrypoint (browser/entrypoint.sh) runs it.
 #
 # On the Pi it draws straight to the screen (linuxkms backend, no X or Wayland)
 # with Slint's software renderer, so it needs no GPU driver at all.

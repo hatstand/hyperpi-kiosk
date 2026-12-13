@@ -1,3 +1,0 @@
-node_modules/
-# Compiled from src/ by `npm run build` (and by the Docker build). Don't commit.
-www/**/*.js

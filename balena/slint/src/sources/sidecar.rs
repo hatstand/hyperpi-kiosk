@@ -24,7 +24,7 @@ impl Sources {
     }
 }
 
-/// /porsche (browser/src/types/porsche.d.ts).
+/// /porsche (data/src/porsche.rs).
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Porsche {
@@ -43,7 +43,7 @@ pub struct Porsche {
     pub picture: Option<String>,
 }
 
-/// /homeassistant (browser/src/types/homeassistant.d.ts).
+/// /homeassistant (data/src/homeassistant.rs).
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct HomeAssistant {

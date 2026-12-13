@@ -5,8 +5,8 @@
 """Render the kiosk boot splash: balena/splash/splash.png (480x480, dark, round-safe).
 
 balenaOS's Plymouth theme shows this one PNG, scaled to fit the screen, from power-on
-until the browser takes over the display. Colours come from the design tokens in
-balena/browser/www/css/tokens.css. Run with `uv run balena/splash/render.py`.
+until the dashboard takes over the display. Colours come from the design tokens in
+balena/slint/ui/tokens.slint. Run with `uv run balena/splash/render.py`.
 """
 
 from pathlib import Path
@@ -17,7 +17,7 @@ SIZE = 480
 SCALE = 4  # draw at 4x and downsample, for anti-aliased edges
 OUT = Path(__file__).with_name("splash.png")
 
-# Design tokens (tokens.css).
+# Design tokens (slint/ui/tokens.slint).
 BG = "#05070a"
 FG = "#eef2f5"
 OK = "#5fd38d"
