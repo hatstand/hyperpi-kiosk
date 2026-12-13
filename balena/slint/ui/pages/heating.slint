@@ -1,0 +1,61 @@
+// Heating: a row per Home Assistant heating zone in the tall hero, up to five,
+// each the room with a dot (green while it heats) and its temperature.
+
+import { Tokens, ZoneRow } from "../tokens.slint";
+import { Page, Cap, Hero, Value, Message } from "../cells.slint";
+
+export component HeatingPage inherits Page {
+    in property <[ZoneRow]> zones;
+    in property <string> msg;
+
+    Cap { title: "HEATING"; }
+    Hero {
+        tall: true;
+        if msg != "" : Message { text: msg; font-size: Tokens.small-size; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            for z in zones : Rectangle {
+                // Rows share the hero, at most a fifth each, so five always fit.
+                height: (280px - 24px) / 5;
+                background: Tokens.cell-bg;
+                border-radius: Tokens.cell-radius;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 14px;
+                                height: 14px;
+                                border-radius: 7px;
+                                background: z.heating ? Tokens.ok : Tokens.dot-off;
+                            }
+                        }
+                        Text {
+                            text: z.name;
+                            color: Tokens.secondary;
+                            font-size: Tokens.body-size;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Value {
+                            value: z.value;
+                            unit: "°";
+                            tone: z.tone;
+                            unit-size: Tokens.body-size;
+                            lift: 8px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

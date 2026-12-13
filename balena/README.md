@@ -140,6 +140,19 @@ list from `home,travel,tube,garage,weather,house` (default all). After
 of `KIOSK_TUBE_LINES`; the Tube page shows the next trains from each
 `KIOSK_TUBE_STOP` station, four rows at most. Add `#garage` (or any page name) to the URL to open on that page.
 
+### Native UI (Slint, opt-in)
+
+`KIOSK_UI=slint` (device variable) runs `kiosk-slint` from [`slint/`](slint) instead of Cog:
+a Rust binary drawing straight to the display with Slint's software renderer, at about a
+tenth of WebKit's memory. It has Home, Travel, Tube, Garage, Weather, Heating and Energy,
+and reads the same variables as the pages below (`KIOSK_PAGES`, `KIOSK_HOME_AFTER_S`,
+`KIOSK_UNITS`, `KIOSK_TUBE_*`, `KIOSK_WEATHER_PLACE`, `KIOSK_EV_*`) plus the local data
+server. Not yet ported: the Warnings page and its Home chip. Heating is the Home Assistant
+zones page only; the old House and Mill pages aren't ported.
+
+`kiosk-slint --screenshot out.png --page garage` renders a page with demo data, without a
+display; CI uploads every page as the `slint-screenshots` artifact.
+
 ### Page and tile settings
 
 At startup the browser entrypoint writes every `KIOSK_*` variable into

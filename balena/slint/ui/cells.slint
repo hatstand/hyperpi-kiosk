@@ -1,0 +1,173 @@
+// Shared pieces: the page box, cap title, cells, route badge, line bar, weather icon.
+
+import { Tokens, Cell } from "tokens.slint";
+
+/// One 480x480 page; zones sit at the design system's positions inside it.
+export component Page inherits Rectangle {
+    width: 480px;
+    height: 480px;
+    clip: true;
+}
+
+/// The cap zone (260x52 at 110,76) with a page title, and an optional line under it.
+export component Cap inherits VerticalLayout {
+    in property <string> title;
+    in property <string> sub;
+    x: 110px;
+    y: 76px;
+    width: 260px;
+    height: 52px;
+    alignment: center;
+    spacing: 2px;
+    Text {
+        text: root.title;
+        color: Tokens.muted;
+        font-size: Tokens.title-size;
+        letter-spacing: 2px;
+        horizontal-alignment: center;
+    }
+    if root.sub != "" : Text {
+        text: root.sub;
+        color: Tokens.muted;
+        font-size: Tokens.small-size;
+        horizontal-alignment: center;
+    }
+}
+
+/// The hero zone: 352x164 at (64,132), or 280 tall from y 124 merged with the pair row.
+export component Hero inherits Rectangle {
+    in property <bool> tall;
+    x: 64px;
+    y: tall ? 124px : 132px;
+    width: 352px;
+    height: tall ? 280px : 164px;
+}
+
+/// TfL line colour bar; Northern (black) gets an outline so it shows on black.
+export component LineBar inherits Rectangle {
+    in property <color> line;
+    width: 6px;
+    height: 20px;
+    background: line;
+    border-width: line == #000000 ? 2px : 0;
+    border-color: Tokens.secondary;
+}
+
+/// A value with a smaller muted unit sitting on its baseline.
+export component Value inherits HorizontalLayout {
+    in property <string> value;
+    in property <string> unit;
+    in property <int> tone;
+    in property <length> size: Tokens.value-size;
+    in property <length> unit-size: Tokens.small-size;
+    in property <length> lift: 5px;
+    alignment: start;
+    spacing: 2px;
+    Text {
+        text: root.value;
+        color: Tokens.tone-color(root.tone);
+        font-size: root.size;
+        font-weight: 700;
+        overflow: elide;
+        vertical-alignment: bottom;
+    }
+    if root.unit != "" : VerticalLayout {
+        alignment: end;
+        padding-bottom: root.lift;
+        Text {
+            text: root.unit;
+            color: Tokens.muted;
+            font-size: root.unit-size;
+        }
+    }
+}
+
+/// A design-system cell: 140x84, label (20px muted) over a value (36px bold).
+export component PairCell inherits Rectangle {
+    in property <Cell> cell;
+    in property <length> value-size: Tokens.value-size;
+    /// Value straight under the label (tube status words) rather than at the bottom.
+    in property <bool> value-top: false;
+    in property <color> bg: Tokens.cell-bg;
+    width: 140px;
+    height: 84px;
+    background: bg;
+    border-radius: Tokens.cell-radius;
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        alignment: value-top ? start : space-between;
+        spacing: value-top ? 4px : 0;
+        HorizontalLayout {
+            spacing: 8px;
+            if cell.bar.alpha > 0 : VerticalLayout {
+                alignment: center;
+                LineBar { line: cell.bar; }
+            }
+            Text {
+                text: cell.label;
+                color: cell.label-tone == 0 ? Tokens.muted : Tokens.tone-color(cell.label-tone);
+                font-weight: cell.label-tone == 1 ? 700 : 400;
+                font-size: Tokens.small-size;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+        Value {
+            value: cell.value;
+            unit: cell.unit;
+            tone: cell.tone;
+            size: root.value-size;
+        }
+    }
+}
+
+/// Two pair cells, or one centred, at (96,302).
+export component PairRow inherits HorizontalLayout {
+    x: 0;
+    y: 302px;
+    width: 480px;
+    alignment: center;
+    spacing: 8px;
+}
+
+export component RouteBadge inherits Rectangle {
+    background: Tokens.bus-red;
+    border-radius: 3px;
+    width: badge.preferred-width + 12px;
+    height: badge.preferred-height + 2px;
+    badge := Text {
+        text: "153";
+        color: Tokens.on-bus-red;
+        font-size: 20px;
+        font-weight: 700;
+    }
+}
+
+/// A weather stroke icon (SVG path data on a 24px grid).
+export component WeatherIcon inherits Path {
+    in property <string> icon;
+    in property <length> size: 30px;
+    in property <length> stroke-px: 2.5px;
+    in property <color> colour: Tokens.muted;
+    width: size;
+    height: size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: icon;
+    stroke: colour;
+    stroke-width: stroke-px;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+/// Grey message in the middle of a zone.
+export component Message inherits Text {
+    color: Tokens.muted;
+    font-size: Tokens.body-size;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}

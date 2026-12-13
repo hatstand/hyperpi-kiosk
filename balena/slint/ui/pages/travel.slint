@@ -1,0 +1,103 @@
+// Travel: the 153 in detail (the stop in use and three times), then a cell for
+// each of the first two KIOSK_TUBE_LINES.
+
+import { Tokens, Cell, BusDetail } from "../tokens.slint";
+import { Page, Cap, Hero, PairRow, PairCell, RouteBadge } from "../cells.slint";
+
+component DetailCell inherits Rectangle {
+    in property <BusDetail> dir;
+    height: 78px;
+    background: Tokens.cell-bg;
+    border-radius: Tokens.cell-radius;
+    clip: true;
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            RouteBadge { }
+            Text {
+                text: dir.to;
+                color: Tokens.fg;
+                font-size: 22px;
+                font-weight: 700;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: 22px;
+            alignment: start;
+            if dir.first == "" : Text {
+                text: dir.none;
+                color: Tokens.muted;
+                font-size: Tokens.small-size;
+            }
+            if dir.first != "" : HorizontalLayout {
+                spacing: 2px;
+                Text {
+                    text: dir.first;
+                    color: dir.first == "due" ? Tokens.ok : Tokens.fg;
+                    font-size: 40px;
+                    font-weight: 700;
+                    vertical-alignment: bottom;
+                }
+                if dir.first != "due" : VerticalLayout {
+                    alignment: end;
+                    padding-bottom: 6px;
+                    Text {
+                        text: "min";
+                        color: Tokens.muted;
+                        font-size: Tokens.small-size;
+                    }
+                }
+            }
+            for t in dir.later : VerticalLayout {
+                alignment: end;
+                padding-bottom: 2px;
+                Text {
+                    text: t;
+                    color: Tokens.secondary;
+                    font-size: 32px;
+                    font-weight: 700;
+                }
+            }
+        }
+        if dir.sub != "" || dir.sub-warn != "" : HorizontalLayout {
+            alignment: start;
+            Text {
+                text: dir.sub;
+                color: Tokens.secondary;
+                font-size: Tokens.small-size;
+            }
+            Text {
+                text: dir.sub-warn;
+                color: Tokens.warn;
+                font-size: Tokens.small-size;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component TravelPage inherits Page {
+    in property <BusDetail> bus-a;
+    in property <BusDetail> bus-b;
+    in property <[Cell]> tube;
+
+    Cap { title: "TRAVEL"; }
+    Hero {
+        VerticalLayout {
+            spacing: 8px;
+            DetailCell { dir: bus-a; }
+            DetailCell { dir: bus-b; }
+        }
+    }
+    PairRow {
+        for c in tube : PairCell { cell: c; value-size: 26px; value-top: true; }
+    }
+}

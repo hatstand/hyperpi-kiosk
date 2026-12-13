@@ -1,0 +1,46 @@
+// Energy: power now as the one big number, today's kWh and cost in the pair.
+
+import { Tokens, Cell } from "../tokens.slint";
+import { Page, Cap, Hero, PairRow, PairCell, Value } from "../cells.slint";
+
+export component EnergyPage inherits Page {
+    in property <Cell> power;
+    in property <Cell> today;
+    in property <Cell> cost;
+
+    Cap { title: "ENERGY"; }
+    Hero {
+        background: Tokens.cell-bg;
+        border-radius: Tokens.cell-radius;
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: power.label;
+                color: Tokens.muted;
+                font-size: Tokens.small-size;
+                horizontal-alignment: center;
+            }
+            // No label means the value is a message ("Data service offline").
+            HorizontalLayout {
+                alignment: center;
+                if power.label == "" : Text {
+                    text: power.value;
+                    color: Tokens.muted;
+                    font-size: Tokens.small-size;
+                }
+                if power.label != "" : Value {
+                    value: power.value;
+                    unit: power.unit;
+                    tone: power.tone;
+                    size: Tokens.big-size;
+                    unit-size: Tokens.body-size;
+                    lift: 10px;
+                }
+            }
+        }
+    }
+    PairRow {
+        PairCell { cell: today; }
+        PairCell { cell: cost; }
+    }
+}
