@@ -11,7 +11,8 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferTyp
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, PhysicalSize, PlatformError};
 
-use crate::{apply, demo_readings, ui, view};
+use crate::config::{Config, Page};
+use crate::{demo, ui, view};
 
 const SIZE: u32 = 480;
 
@@ -25,7 +26,7 @@ impl Platform for Shot {
     }
 }
 
-pub fn screenshot(out: &str, page: i32) -> Result<(), PlatformError> {
+pub fn screenshot(out: &str, page: Page) -> Result<(), PlatformError> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(PhysicalSize::new(SIZE, SIZE));
     slint::platform::set_platform(Box::new(Shot {
@@ -33,16 +34,18 @@ pub fn screenshot(out: &str, page: i32) -> Result<(), PlatformError> {
     }))
     .map_err(|e| PlatformError::Other(e.to_string()))?;
 
+    // Default settings (every page), the demo readings, and the clock at 18:42.
+    let config = Config::from_vars(|_| None);
     let ui = ui::Kiosk::new()?;
+    let (slots, count) = ui::slots(&config, false);
+    ui.set_slots(slots);
+    ui.set_count(count);
     ui.set_clock("18:42".into());
-    let lines: Vec<String> = ["victoria", "mildmay", "windrush"]
-        .map(String::from)
-        .to_vec();
-    apply(
-        &ui,
-        &view::view(&demo_readings(Utc::now()), &lines, Utc::now()),
-    );
-    ui.set_page(page);
+    ui.set_weather_place(config.weather_label().into());
+    let now = Utc::now();
+    ui::apply(&ui, &view::view(&demo::readings(now), &config, now));
+    let index = ui::slots(&config, false).0;
+    ui.invoke_go(slot(&index, page));
     ui.show()?;
 
     // The page change animates; let it finish before drawing.
@@ -83,4 +86,18 @@ pub fn screenshot(out: &str, page: i32) -> Result<(), PlatformError> {
         .map_err(|e| PlatformError::Other(e.to_string()))?;
     drop(ui);
     Ok(())
+}
+
+fn slot(s: &ui::Slots, page: Page) -> i32 {
+    match page {
+        Page::Home => s.home,
+        Page::Travel => s.travel,
+        Page::Tube => s.tube,
+        Page::Garage => s.garage,
+        Page::Weather => s.weather,
+        Page::Heating => s.heating,
+        Page::Energy => s.energy,
+        Page::Warnings => s.warnings,
+    }
+    .max(0)
 }

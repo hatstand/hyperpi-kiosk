@@ -1,348 +1,18 @@
-// The kiosk's Home and Energy pages, following the design system canvas
-// (project memory dashboard-tiles.md; browser/www/css/tokens.css and index.css):
-// 480x480 round screen, cap 260x52 at (110,76), hero 352x164 at (64,132),
-// pair 2x 140x84 gap 8 at (96,302), dots at y 430. Nothing under 20px.
-//
-// Everything shown is formatted in Rust (src/view.rs); this file only lays it out.
+// The dashboard: the design system's pages side by side in one strip. Swiping or
+// tapping a dot moves the strip with one x animation; pages that aren't shown sit
+// at slot -1, off the strip. Rust (src/ui.rs) fills in every page's data and the
+// slots; this file lays them out and handles the swipe.
 
-// --- Tokens (browser/www/css/tokens.css) -------------------------------------
-global Tokens {
-    out property <color> bg: #05070a;
-    out property <color> fg: #eef2f5;
-    out property <color> muted: #b4bec8;
-    out property <color> secondary: #e2e7ec;
-    out property <color> cell-bg: #11161c;
-    out property <color> ok: #5fd38d;
-    out property <color> warn: #f2b84b;
-    out property <color> bus-red: #e1251b;
-    out property <color> on-bus-red: #fff;
-    out property <color> dot-off: #55606b;
-    out property <length> title-size: 20px;
-    out property <length> small-size: 20px;
-    out property <length> body-size: 24px;
-    out property <length> value-size: 36px;
-    out property <length> big-size: 56px;
-    out property <length> cell-radius: 12px;
+import { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots } from "tokens.slint";
+import { HomePage } from "pages/home.slint";
+import { TravelPage } from "pages/travel.slint";
+import { TubePage } from "pages/tube.slint";
+import { GaragePage } from "pages/garage.slint";
+import { WeatherPage } from "pages/weather.slint";
+import { HeatingPage } from "pages/heating.slint";
+import { EnergyPage } from "pages/energy.slint";
 
-    /// A value's colour by tone: 0 normal, 1 good, 2 warn, 3 muted.
-    public pure function tone-color(tone: int) -> color {
-        if tone == 1 { return ok; }
-        if tone == 2 { return warn; }
-        if tone == 3 { return muted; }
-        return fg;
-    }
-}
-
-// --- Data from Rust ---------------------------------------------------------------
-
-/// One 153 direction in the Home hero.
-export struct BusDir {
-    to: string,
-    /// "then 9, 15 min", "no buses due", "loading…", or a stale note.
-    sub: string,
-    sub-warn: bool,
-    /// The next bus: "3", "due", or "" for none.
-    first: string,
-}
-
-/// Tone of a value: 0 normal, 1 good (green), 2 warn (amber), 3 muted.
-export struct Cell {
-    label: string,
-    label-tone: int,
-    value: string,
-    unit: string,
-    tone: int,
-    /// Tube only: the line's colour bar, transparent for none.
-    bar: color,
-}
-
-export struct Weather {
-    /// SVG path data on a 24x24 grid (src/view.rs ICONS), "" before the first reading.
-    icon: string,
-    temp: string,
-    stale: bool,
-}
-
-// --- Pieces -------------------------------------------------------------------------
-
-
-component RouteBadge inherits Rectangle {
-    background: Tokens.bus-red;
-    border-radius: 3px;
-    width: badge.preferred-width + 12px;
-    height: badge.preferred-height + 2px;
-    badge := Text {
-        text: "153";
-        color: Tokens.on-bus-red;
-        font-size: 20px;
-        font-weight: 700;
-    }
-}
-
-/// A design-system cell: 140x84, label (20px muted) over a value (36px bold).
-component PairCell inherits Rectangle {
-    in property <Cell> cell;
-    in property <length> value-size: Tokens.value-size;
-    /// Value straight under the label (tube status words) rather than at the bottom.
-    in property <bool> value-top: false;
-    width: 140px;
-    height: 84px;
-    background: Tokens.cell-bg;
-    border-radius: Tokens.cell-radius;
-    VerticalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: 6px;
-        padding-bottom: 6px;
-        alignment: value-top ? start : space-between;
-        spacing: value-top ? 4px : 0;
-        HorizontalLayout {
-            spacing: 8px;
-            if cell.bar.alpha > 0 : Rectangle {
-                width: 6px;
-                height: 20px;
-                y: (parent.height - self.height) / 2;
-                background: cell.bar;
-            }
-            Text {
-                text: cell.label;
-                color: cell.label-tone == 0 ? Tokens.muted : Tokens.tone-color(cell.label-tone);
-                font-weight: cell.label-tone == 1 ? 700 : 400;
-                font-size: Tokens.small-size;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-        }
-        HorizontalLayout {
-            alignment: start;
-            spacing: 2px;
-            Text {
-                text: cell.value;
-                color: Tokens.tone-color(cell.tone);
-                font-size: root.value-size;
-                font-weight: 700;
-                overflow: elide;
-                vertical-alignment: bottom;
-            }
-            // Lifted to sit on the value's baseline rather than its descender.
-            if cell.unit != "" : VerticalLayout {
-                alignment: end;
-                padding-bottom: 5px;
-                Text {
-                    text: cell.unit;
-                    color: Tokens.muted;
-                    font-size: Tokens.small-size;
-                }
-            }
-        }
-    }
-}
-
-/// One direction of the 153: route and destination over "then …", next bus big on the right.
-component BusCell inherits Rectangle {
-    in property <BusDir> dir;
-    height: 78px;
-    background: Tokens.cell-bg;
-    border-radius: Tokens.cell-radius;
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            spacing: 4px;
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                RouteBadge { }
-                Text {
-                    text: dir.to;
-                    color: Tokens.fg;
-                    font-size: 22px;
-                    font-weight: 700;
-                    overflow: elide;
-                    vertical-alignment: center;
-                }
-            }
-            Text {
-                text: dir.sub;
-                color: dir.sub-warn ? Tokens.warn : Tokens.secondary;
-                font-size: Tokens.small-size;
-                overflow: elide;
-            }
-        }
-        if dir.first != "" : HorizontalLayout {
-            spacing: 2px;
-            alignment: end;
-            horizontal-stretch: 0;
-            Text {
-                text: dir.first;
-                color: dir.first == "due" ? Tokens.ok : Tokens.fg;
-                font-size: Tokens.big-size;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            if dir.first != "due" : VerticalLayout {
-                alignment: center;
-                padding-top: 22px;
-                Text {
-                    text: "min";
-                    color: Tokens.muted;
-                    font-size: Tokens.small-size;
-                }
-            }
-        }
-    }
-}
-
-/// The zone boxes of one 480x480 page, at the design system's positions.
-component Page inherits Rectangle {
-    width: 480px;
-    height: 480px;
-    clip: true;
-}
-
-component CapTitle inherits Text {
-    color: Tokens.muted;
-    font-size: Tokens.title-size;
-    letter-spacing: 2px;
-    horizontal-alignment: center;
-    vertical-alignment: center;
-}
-
-component HomePage inherits Page {
-    in property <string> clock;
-    in property <Weather> weather;
-    in property <BusDir> bus-a;
-    in property <BusDir> bus-b;
-    in property <Cell> tube;
-    in property <Cell> taycan;
-
-    // Cap: a small clock, a divider, then the weather glance.
-    HorizontalLayout {
-        x: 110px;
-        y: 76px;
-        width: 260px;
-        height: 52px;
-        alignment: center;
-        spacing: 8px;
-        Text {
-            text: clock;
-            color: Tokens.fg;
-            font-size: 30px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
-        Rectangle {
-            width: 2px;
-            height: 26px;
-            y: (parent.height - self.height) / 2;
-            background: Tokens.dot-off;
-        }
-        if weather.icon != "" : Path {
-            width: 30px;
-            height: 30px;
-            y: (parent.height - self.height) / 2;
-            viewbox-width: 24;
-            viewbox-height: 24;
-            commands: weather.icon;
-            stroke: Tokens.muted;
-            stroke-width: 2.5px;
-            stroke-line-cap: round;
-            fill: transparent;
-            opacity: weather.stale ? 0.5 : 1;
-        }
-        Text {
-            text: weather.temp;
-            color: Tokens.fg;
-            font-size: 30px;
-            font-weight: 700;
-            vertical-alignment: center;
-            opacity: weather.stale ? 0.5 : 1;
-        }
-    }
-
-    // Hero: both 153 directions.
-    VerticalLayout {
-        x: 64px;
-        y: 132px;
-        width: 352px;
-        height: 164px;
-        spacing: 8px;
-        BusCell { dir: bus-a; }
-        BusCell { dir: bus-b; }
-    }
-
-    // Pair: worst tube line, Taycan battery.
-    HorizontalLayout {
-        x: 96px;
-        y: 302px;
-        spacing: 8px;
-        PairCell { cell: tube; value-size: 26px; value-top: true; }
-        PairCell { cell: taycan; }
-    }
-}
-
-component EnergyPage inherits Page {
-    in property <Cell> power;
-    in property <Cell> today;
-    in property <Cell> cost;
-
-    CapTitle {
-        x: 110px;
-        y: 76px;
-        width: 260px;
-        height: 52px;
-        text: "ENERGY";
-    }
-
-    // Hero: power now, the one big number.
-    Rectangle {
-        x: 64px;
-        y: 132px;
-        width: 352px;
-        height: 164px;
-        background: Tokens.cell-bg;
-        border-radius: Tokens.cell-radius;
-        VerticalLayout {
-            alignment: center;
-            Text {
-                text: power.label;
-                color: Tokens.muted;
-                font-size: Tokens.small-size;
-                horizontal-alignment: center;
-            }
-            HorizontalLayout {
-                alignment: center;
-                spacing: 4px;
-                Text {
-                    text: power.value;
-                    color: Tokens.tone-color(power.tone);
-                    font-size: power.unit == "" ? Tokens.small-size : Tokens.big-size;
-                    font-weight: power.unit == "" ? 400 : 700;
-                    vertical-alignment: center;
-                }
-                if power.unit != "" : VerticalLayout {
-                    alignment: center;
-                    padding-top: 20px;
-                    Text {
-                        text: power.unit;
-                        color: Tokens.muted;
-                        font-size: Tokens.body-size;
-                    }
-                }
-            }
-        }
-    }
-
-    HorizontalLayout {
-        x: 96px;
-        y: 302px;
-        spacing: 8px;
-        PairCell { cell: today; }
-        PairCell { cell: cost; }
-    }
-}
+export { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots }
 
 export component Kiosk inherits Window {
     width: 480px;
@@ -351,68 +21,165 @@ export component Kiosk inherits Window {
     default-font-family: "DejaVu Sans";
     title: "Kiosk";
 
+    // --- Data ---------------------------------------------------------------------
     in property <string> clock;
-    in property <Weather> weather;
-    in property <BusDir> bus-a;
-    in property <BusDir> bus-b;
-    in property <Cell> tube;
-    in property <Cell> taycan;
-    in property <Cell> power;
-    in property <Cell> today;
-    in property <Cell> cost;
+    in property <WeatherCap> home-weather;
+    in property <BusDir> home-bus-a;
+    in property <BusDir> home-bus-b;
+    in property <Cell> home-tube;
+    in property <Cell> home-taycan;
+    in property <BusDetail> travel-bus-a;
+    in property <BusDetail> travel-bus-b;
+    in property <[Cell]> travel-tube;
+    in property <[Departure]> tube-rows;
+    in property <string> tube-msg;
+    in property <string> tube-stale;
+    in property <string> garage-ring-track;
+    in property <string> garage-ring-fill;
+    in property <bool> garage-ring-low;
+    in property <TaycanHero> garage-taycan;
+    in property <Cell> garage-chargers;
+    in property <string> weather-place;
+    in property <WeatherHero> weather;
+    in property <[ZoneRow]> heating-zones;
+    in property <string> heating-msg;
+    in property <Cell> energy-power;
+    in property <Cell> energy-today;
+    in property <Cell> energy-cost;
 
-    property <int> pages: 2;
-    in-out property <int> page: 0;
-    /// Horizontal drag in progress, in px; 0 when the finger is up.
+    // --- Pager --------------------------------------------------------------------
+    in property <Slots> slots;
+    in property <int> count: 1;
+    out property <int> page: 0;
+    /// Every touch, so Rust can return to Home after a while without one.
+    callback touched();
+
+    // Swipe tuning from browser/src/index.ts, measured on the Pi: a swipe turns the
+    // page if it goes a quarter of the way, ends fast, or is quick.
+    property <duration> swipe-time: 180ms;
+    property <float> flick-px-per-ms: 0.25;
+    property <duration> flick-window: 100ms;
+    property <duration> quick-time: 250ms;
+    property <length> quick-px: 30px;
+
     property <length> drag: 0px;
     property <bool> dragging: false;
+    /// The next page change cuts rather than slides (a jump across pages).
+    property <bool> instant: false;
+    property <duration> started;
+    property <length> prev-x;
+    property <duration> prev-t;
+    property <length> last-x;
+    property <duration> last-t;
+    property <bool> at-edge: (root.drag > 0 && root.page == 0) || (root.drag < 0 && root.page >= root.count - 1);
 
-    // Pages side by side; the strip slides with one x (like index.ts's translateX).
-    strip := Rectangle {
-        x: -root.page * 480px + root.drag;
-        width: root.pages * 480px;
-        animate x {
-            duration: root.dragging ? 0ms : 260ms;
-            easing: ease-out;
-        }
-        HomePage {
-            x: 0;
-            clock: root.clock;
-            weather: root.weather;
-            bus-a: root.bus-a;
-            bus-b: root.bus-b;
-            tube: root.tube;
-            taycan: root.taycan;
-        }
-        EnergyPage {
-            x: 480px;
-            power: root.power;
-            today: root.today;
-            cost: root.cost;
-        }
+    /// Move to page i: slide to a neighbour, cut across several (a dot, the idle return).
+    public function go(i: int) {
+        let target = max(0, min(root.count - 1, i));
+        root.instant = abs(target - root.page) > 1;
+        root.dragging = false;
+        root.drag = 0px;
+        root.page = target;
     }
 
-    // A swipe turns the page if it goes a quarter of the way; otherwise it snaps back.
-    SwipeGestureHandler {
-        handle-swipe-left: root.page < root.pages - 1;
-        handle-swipe-right: root.page > 0;
+    gesture := SwipeGestureHandler {
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+
         moved => {
-            root.dragging = true;
-            root.drag = self.current-position.x - self.pressed-position.x;
-        }
-        swiped => {
-            let dx = self.current-position.x - self.pressed-position.x;
-            root.dragging = false;
-            if dx < -120px && root.page < root.pages - 1 {
-                root.page += 1;
-            } else if dx > 120px && root.page > 0 {
-                root.page -= 1;
+            let now = animation-tick();
+            let x = self.current-position.x - self.pressed-position.x;
+            if !root.dragging {
+                root.dragging = true;
+                root.started = now;
+                root.prev-x = 0px;
+                root.prev-t = now;
+                root.last-x = x;
+                root.last-t = now;
+                root.touched();
             }
-            root.drag = 0px;
+            // Keep the sample from about flick-window ago for the speed at release.
+            if now - root.prev-t > root.flick-window {
+                root.prev-x = root.last-x;
+                root.prev-t = root.last-t;
+            }
+            root.last-x = x;
+            root.last-t = now;
+            root.drag = x;
         }
+
+        swiped => {
+            let now = animation-tick();
+            let dx = self.current-position.x - self.pressed-position.x;
+            let ms = max(1, (now - root.prev-t) / 1ms);
+            let v = ((dx - root.prev-x) / 1px) / ms;
+            let quick = now - root.started <= root.quick-time && abs(dx) >= root.quick-px;
+            let turn = abs(dx) > 120px || abs(v) > root.flick-px-per-ms || quick;
+            // A flick back the other way cancels.
+            let back = abs(v) > root.flick-px-per-ms && ((v > 0) != (dx > 0));
+            let step = !turn || dx == 0 || back ? 0 : (dx < 0 ? 1 : -1);
+            root.touched();
+            root.go(root.page + step);
+        }
+
         cancelled => {
-            root.dragging = false;
-            root.drag = 0px;
+            root.touched();
+            root.go(root.page);
+        }
+
+        Rectangle {
+            x: -root.page * 480px + (root.at-edge ? root.drag / 3 : root.drag);
+            width: max(1, root.count) * 480px;
+            animate x {
+                duration: root.dragging || root.instant ? 0ms : root.swipe-time;
+                easing: ease-out;
+            }
+
+            if root.slots.home >= 0 : HomePage {
+                x: root.slots.home * 480px;
+                clock: root.clock;
+                weather: root.home-weather;
+                bus-a: root.home-bus-a;
+                bus-b: root.home-bus-b;
+                tube: root.home-tube;
+                taycan: root.home-taycan;
+            }
+            if root.slots.travel >= 0 : TravelPage {
+                x: root.slots.travel * 480px;
+                bus-a: root.travel-bus-a;
+                bus-b: root.travel-bus-b;
+                tube: root.travel-tube;
+            }
+            if root.slots.tube >= 0 : TubePage {
+                x: root.slots.tube * 480px;
+                rows: root.tube-rows;
+                msg: root.tube-msg;
+                stale: root.tube-stale;
+            }
+            if root.slots.garage >= 0 : GaragePage {
+                x: root.slots.garage * 480px;
+                ring-track: root.garage-ring-track;
+                ring-fill: root.garage-ring-fill;
+                ring-low: root.garage-ring-low;
+                taycan: root.garage-taycan;
+                chargers: root.garage-chargers;
+            }
+            if root.slots.weather >= 0 : WeatherPage {
+                x: root.slots.weather * 480px;
+                place: root.weather-place;
+                hero: root.weather;
+            }
+            if root.slots.heating >= 0 : HeatingPage {
+                x: root.slots.heating * 480px;
+                zones: root.heating-zones;
+                msg: root.heating-msg;
+            }
+            if root.slots.energy >= 0 : EnergyPage {
+                x: root.slots.energy * 480px;
+                power: root.energy-power;
+                today: root.energy-today;
+                cost: root.energy-cost;
+            }
         }
     }
 
@@ -421,14 +188,17 @@ export component Kiosk inherits Window {
         y: 430px;
         height: 28px;
         alignment: center;
-        for i in root.pages : TouchArea {
-            width: 24px;
-            clicked => { root.page = i; }
+        for i in root.count : TouchArea {
+            width: i == root.page ? 24px : 14px;
+            clicked => {
+                root.touched();
+                root.go(i);
+            }
             Rectangle {
                 width: i == root.page ? 18px : 8px;
                 height: 8px;
                 border-radius: 4px;
-                background: i == root.page ? Tokens.fg : Tokens.dot-off;
+                background: i == root.slots.warnings ? Tokens.bad : i == root.page ? Tokens.fg : Tokens.dot-off;
             }
         }
     }

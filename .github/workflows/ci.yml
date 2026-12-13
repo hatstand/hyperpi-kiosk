@@ -82,7 +82,7 @@ jobs:
       - run: cargo test --locked
 
   slint:
-    name: Slint UI prototype (Rust fmt, clippy, tests, screenshots)
+    name: Slint UI (Rust fmt, clippy, tests, screenshots)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -99,8 +99,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      # Renders both pages with demo data through the Pi's software renderer.
-      - run: cargo run --locked -- --screenshot home.png && cargo run --locked -- --screenshot energy.png --page 1
+      # Renders every page with demo data through the Pi's software renderer.
+      - run: |
+          cargo build --locked
+          for page in home travel tube garage weather heating energy; do
+            cargo run --locked -- --screenshot "$page.png" --page "$page"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: slint-screenshots

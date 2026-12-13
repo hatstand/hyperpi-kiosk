@@ -1,0 +1,126 @@
+// Home: clock and weather in the cap, both 153 directions in the hero, worst tube
+// line and Taycan battery in the pair. No date, no ring; the clock isn't a hero.
+
+import { Tokens, Cell, BusDir, WeatherCap } from "../tokens.slint";
+import { Page, Hero, PairRow, PairCell, RouteBadge, WeatherIcon } from "../cells.slint";
+
+/// One direction of the 153: route and destination over "then …", next bus big on the right.
+component BusCell inherits Rectangle {
+    in property <BusDir> dir;
+    height: 78px;
+    background: Tokens.cell-bg;
+    border-radius: Tokens.cell-radius;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                RouteBadge { }
+                Text {
+                    text: dir.to;
+                    color: Tokens.fg;
+                    font-size: 22px;
+                    font-weight: 700;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: dir.sub;
+                color: dir.sub-warn ? Tokens.warn : Tokens.secondary;
+                font-size: Tokens.small-size;
+                overflow: elide;
+            }
+        }
+        if dir.first != "" : HorizontalLayout {
+            spacing: 2px;
+            alignment: end;
+            horizontal-stretch: 0;
+            Text {
+                text: dir.first;
+                color: dir.first == "due" ? Tokens.ok : Tokens.fg;
+                font-size: Tokens.big-size;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            if dir.first != "due" : VerticalLayout {
+                alignment: center;
+                padding-top: 22px;
+                Text {
+                    text: "min";
+                    color: Tokens.muted;
+                    font-size: Tokens.small-size;
+                }
+            }
+        }
+    }
+}
+
+export component HomePage inherits Page {
+    in property <string> clock;
+    in property <WeatherCap> weather;
+    in property <BusDir> bus-a;
+    in property <BusDir> bus-b;
+    in property <Cell> tube;
+    in property <Cell> taycan;
+    // Cap: a small clock, a divider, then the weather glance.
+    HorizontalLayout {
+        x: 110px;
+        y: 76px;
+        width: 260px;
+        height: 52px;
+        alignment: center;
+        spacing: 8px;
+        Text {
+            text: clock;
+            color: Tokens.fg;
+            font-size: 30px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 2px;
+                height: 26px;
+                background: Tokens.dot-off;
+            }
+        }
+        if weather.icon != "" : VerticalLayout {
+            alignment: center;
+            WeatherIcon {
+                icon: weather.icon;
+                opacity: weather.stale ? 0.5 : 1;
+            }
+        }
+        Text {
+            text: weather.temp;
+            color: Tokens.fg;
+            font-size: 30px;
+            font-weight: 700;
+            vertical-alignment: center;
+            opacity: weather.stale ? 0.5 : 1;
+        }
+    }
+
+    Hero {
+        VerticalLayout {
+            spacing: 8px;
+            BusCell { dir: bus-a; }
+            BusCell { dir: bus-b; }
+        }
+    }
+
+    PairRow {
+        PairCell { cell: tube; value-size: 26px; value-top: true; }
+        PairCell { cell: taycan; }
+    }
+
+    // The warning chip in the caption, when there are issues.
+    @children
+}

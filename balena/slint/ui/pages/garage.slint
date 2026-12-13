@@ -1,0 +1,87 @@
+// Garage: the Taycan's battery on the bezel ring (300°, gap at the bottom), the
+// big percentage beside the car's picture, range and charging, and the free
+// chargers cell.
+
+import { Tokens, Cell, TaycanHero } from "../tokens.slint";
+import { Page, Cap, Hero, PairRow, PairCell, Message } from "../cells.slint";
+
+component Arc inherits Path {
+    in property <color> colour;
+    width: 480px;
+    height: 480px;
+    viewbox-width: 480;
+    viewbox-height: 480;
+    stroke: colour;
+    stroke-width: 12px;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+component Percent inherits HorizontalLayout {
+    in property <string> pct;
+    in property <bool> low;
+    in property <length> size;
+    in property <length> unit-size;
+    alignment: center;
+    spacing: 2px;
+    Text {
+        text: pct;
+        color: low ? Tokens.warn : Tokens.fg;
+        font-size: size;
+        font-weight: 700;
+        vertical-alignment: bottom;
+    }
+    VerticalLayout {
+        alignment: end;
+        padding-bottom: size * 0.14;
+        Text {
+            text: "%";
+            color: Tokens.muted;
+            font-size: unit-size;
+        }
+    }
+}
+
+export component GaragePage inherits Page {
+    /// SVG path data for the ring's track and fill ("" for no reading).
+    in property <string> ring-track;
+    in property <string> ring-fill;
+    in property <bool> ring-low;
+    in property <TaycanHero> taycan;
+    in property <Cell> chargers;
+
+    Arc { commands: ring-track; colour: Tokens.cell-bg; }
+    if ring-fill != "" : Arc { commands: ring-fill; colour: ring-low ? Tokens.warn : Tokens.ok; }
+
+    Cap { title: "TAYCAN"; }
+    Hero {
+        if taycan.msg != "" : Message { text: taycan.msg; }
+        if taycan.msg == "" : VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            if taycan.has-picture : HorizontalLayout {
+                alignment: center;
+                spacing: 12px;
+                Image {
+                    source: taycan.picture;
+                    width: 176px;
+                    height: 99px;
+                    image-fit: contain;
+                }
+                Percent { pct: taycan.pct; low: taycan.low; size: 80px; unit-size: 32px; }
+            }
+            if !taycan.has-picture : Percent { pct: taycan.pct; low: taycan.low; size: 96px; unit-size: 40px; }
+            for line in taycan.lines : Text {
+                text: line.text;
+                color: line.tone == 0 ? Tokens.secondary : Tokens.tone-color(line.tone);
+                font-size: line.small ? Tokens.small-size : Tokens.body-size;
+                font-weight: line.tone == 1 ? 700 : 400;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    PairRow {
+        PairCell { cell: chargers; }
+    }
+}

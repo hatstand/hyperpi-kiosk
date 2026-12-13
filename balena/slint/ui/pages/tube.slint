@@ -1,0 +1,93 @@
+// Tube: next trains from each KIOSK_TUBE_STOP station in the tall hero, one 64px
+// row per station + line + direction, four at most. Direction over station on the
+// left, the next train big on the right with the one after it underneath.
+
+import { Tokens, Departure } from "../tokens.slint";
+import { Page, Cap, Hero, LineBar, Value, Message } from "../cells.slint";
+
+component Row inherits Rectangle {
+    in property <Departure> d;
+    in property <bool> last;
+    height: 64px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            LineBar { line: d.bar; height: 48px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: d.dir;
+                color: Tokens.fg;
+                font-size: Tokens.body-size;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: d.station;
+                color: Tokens.muted;
+                font-size: Tokens.small-size;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                alignment: end;
+                if d.next == "due" : Text {
+                    text: "due";
+                    color: Tokens.ok;
+                    font-size: Tokens.value-size;
+                    font-weight: 700;
+                }
+                if d.next != "due" && d.next != "" : Value {
+                    value: d.next;
+                    unit: " min";
+                    lift: 4px;
+                }
+            }
+            if d.then != "" : Text {
+                text: d.then;
+                color: Tokens.muted;
+                font-size: Tokens.small-size;
+                horizontal-alignment: right;
+            }
+        }
+    }
+    if !last : Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Tokens.divider;
+    }
+}
+
+export component TubePage inherits Page {
+    in property <[Departure]> rows;
+    in property <string> msg;
+    in property <string> stale;
+
+    Cap { title: "TUBE"; }
+    Hero {
+        tall: true;
+        if msg != "" : Message {
+            y: 24px;
+            height: 40px;
+            text: msg;
+        }
+        VerticalLayout {
+            alignment: start;
+            for d[i] in rows : Row {
+                d: d;
+                last: i == rows.length - 1;
+            }
+            if stale != "" : Text {
+                text: stale;
+                color: Tokens.warn;
+                font-size: Tokens.small-size;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

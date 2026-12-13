@@ -1,0 +1,131 @@
+// Design tokens (the design system canvas; formerly browser/www/css/tokens.css)
+// and the data structs Rust fills in (src/ui.rs). The 2.1" round screen must
+// read at a glance from about 1 m: nothing under 20px, one dominant value per tile.
+
+export global Tokens {
+    out property <color> bg: #05070a;
+    out property <color> fg: #eef2f5;
+    out property <color> muted: #b4bec8; // labels; 10:1 on bg
+    out property <color> secondary: #e2e7ec;
+    out property <color> cell-bg: #11161c;
+    out property <color> ok: #5fd38d;
+    out property <color> warn: #f2b84b; // warnings only: delays, low battery, stale data
+    out property <color> bad: #ff7a6b; // "needs you": text and solid dot
+    out property <color> bad-bg: #2a1513;
+    out property <color> bus-red: #e1251b; // route badges only
+    out property <color> on-bus-red: #fff;
+    out property <color> dot-off: #55606b;
+    out property <color> rain: #3a9bdc;
+    out property <color> divider: #222a33;
+
+    out property <length> title-size: 20px;
+    out property <length> small-size: 20px;
+    out property <length> body-size: 24px;
+    out property <length> value-size: 36px;
+    out property <length> big-size: 56px;
+    out property <length> cell-radius: 12px;
+
+    /// A value's colour by tone: 0 normal, 1 good, 2 warn, 3 muted, 4 bad.
+    public pure function tone-color(tone: int) -> color {
+        if tone == 1 { return ok; }
+        if tone == 2 { return warn; }
+        if tone == 3 { return muted; }
+        if tone == 4 { return bad; }
+        return fg;
+    }
+}
+
+/// A design-system cell: label over one value. Tone as Tokens.tone-color().
+export struct Cell {
+    label: string,
+    label-tone: int,
+    value: string,
+    unit: string,
+    tone: int,
+    /// Tube line colour bar; transparent for none.
+    bar: color,
+}
+
+/// One 153 direction on Home: route and destination over "then 9, 15 min".
+export struct BusDir {
+    to: string,
+    sub: string,
+    sub-warn: bool,
+    /// "3", "due", or "" for none.
+    first: string,
+}
+
+/// One 153 direction on Travel: three times, and the stop when one is closed.
+export struct BusDetail {
+    to: string,
+    first: string,
+    later: [string],
+    none: string,
+    sub: string,
+    sub-warn: string,
+}
+
+export struct WeatherCap {
+    /// SVG path data on a 24x24 grid; "" before the first forecast.
+    icon: string,
+    temp: string,
+    stale: bool,
+}
+
+export struct HourCell {
+    time: string,
+    temp: string,
+    pop: int,
+}
+
+export struct WeatherHero {
+    msg: string,
+    icon: string,
+    temp: string,
+    line: string,
+    hours: [HourCell],
+    note: string,
+    dim: bool,
+}
+
+export struct Departure {
+    bar: color,
+    dir: string,
+    station: string,
+    next: string,
+    then: string,
+}
+
+/// Each page's position in the strip, -1 when it isn't shown.
+export struct Slots {
+    home: int,
+    travel: int,
+    tube: int,
+    garage: int,
+    weather: int,
+    heating: int,
+    energy: int,
+    warnings: int,
+}
+
+export struct TaycanLine {
+    text: string,
+    tone: int,
+    small: bool,
+}
+
+export struct TaycanHero {
+    msg: string,
+    pct: string,
+    low: bool,
+    has-picture: bool,
+    picture: image,
+    lines: [TaycanLine],
+}
+
+export struct ZoneRow {
+    name: string,
+    heating: bool,
+    value: string,
+    tone: int,
+}
