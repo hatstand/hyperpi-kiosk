@@ -10,10 +10,12 @@
 //! kiosk-slint                                # run on the screen (linuxkms on the Pi)
 //! kiosk-slint --screenshot home.png          # render demo data to a PNG and exit
 //! kiosk-slint --screenshot tube.png --page tube
+//! kiosk-slint --screenshot w.png --page warnings --open 0   # with a warning's detail open
 //! ```
 
 mod config;
 mod demo;
+mod health;
 mod poll;
 mod shot;
 mod sources;
@@ -47,12 +49,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let page = arg("--page")
             .and_then(|p| Page::from_name(&p))
             .unwrap_or(Page::Home);
-        return shot::screenshot(&out, page);
+        let open = arg("--open").and_then(|i| i.parse().ok());
+        return shot::screenshot(&out, page, open);
     }
 
     let config = Config::from_env();
     let ui = ui::Kiosk::new()?;
-    let (slots, count) = ui::slots(&config, false);
+    let pages = config.pages.clone();
+    let (slots, count) = ui::slots(&pages, false);
     ui.set_slots(slots);
     ui.set_count(count);
     ui.set_weather_place(config.weather_label().into());
@@ -94,9 +98,10 @@ fn main() -> Result<(), slint::PlatformError> {
         .spawn(move || {
             poll::run(&config, |v| {
                 let weak = weak.clone();
+                let pages = pages.clone();
                 slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
-                        ui::apply(&ui, &v);
+                        ui::apply(&ui, &v, &pages);
                     }
                 })
                 .is_ok()

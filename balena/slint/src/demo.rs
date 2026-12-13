@@ -3,6 +3,7 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
+use crate::health::{Auth, Fix, Issue, Severity, SourceHealth};
 use crate::sources::sidecar::Zone;
 use crate::sources::sidecar::{HomeAssistant, Porsche};
 use crate::sources::tfl::{Arrival, Line, LineStatus};
@@ -181,5 +182,42 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
                 at: Some(now),
             })],
         },
+        health: health(now),
     }
+}
+
+/// Two issues: the Porsche login has expired, and TfL has been failing a while.
+fn health(now: DateTime<Utc>) -> Vec<SourceHealth> {
+    let mins = |m: i64| now - TimeDelta::minutes(m);
+    let mut login = Issue::new("login_needed", Severity::NeedsYou, "Porsche login expired")
+        .detail("The Porsche token was refused. Log in again from your computer.");
+    login.fix = Some(Fix {
+        kind: "cli".into(),
+        service: Some("porsche".into()),
+        text: None,
+    });
+    login.since = Some(mins(42));
+    let mut failing = Issue::new("poll_failing", Severity::Soon, "Updates failing")
+        .detail("3 updates in a row failed (HTTP 503).");
+    failing.since = Some(mins(6));
+    let source = |id: &str, label: &str, state: &str, issues: Vec<Issue>| SourceHealth {
+        source: id.into(),
+        label: label.into(),
+        state: state.into(),
+        last_ok_at: Some(mins(if issues.is_empty() { 0 } else { 50 })),
+        next_poll_at: None,
+        auth: None,
+        issues,
+    };
+    let mut porsche = source("porsche", "Porsche", "needs_you", vec![login]);
+    porsche.auth = Some(Auth {
+        issued_at: now - TimeDelta::days(30),
+    });
+    vec![
+        source("bus", "153 buses", "ok", vec![]),
+        source("homeassistant", "Home Assistant", "ok", vec![]),
+        porsche,
+        source("tfl", "TfL", "soon", vec![failing]),
+        source("weather", "Weather", "ok", vec![]),
+    ]
 }

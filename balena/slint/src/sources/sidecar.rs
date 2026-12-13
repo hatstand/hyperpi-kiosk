@@ -1,4 +1,4 @@
-//! The data sidecar (balena/data) on 127.0.0.1:8081: /porsche and /homeassistant.
+//! The data sidecar (balena/data) on 127.0.0.1:8081: /porsche, /homeassistant and /health.
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -12,6 +12,10 @@ impl Sources {
 
     pub fn home_assistant(&self) -> Result<HomeAssistant, String> {
         self.get(&format!("{}/homeassistant", self.sidecar), &[])
+    }
+
+    pub fn health(&self) -> Result<crate::health::Report, String> {
+        self.get(&format!("{}/health", self.sidecar), &[])
     }
 
     /// A file the sidecar serves, such as the Taycan's picture ("/porsche/picture?v=…").

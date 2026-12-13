@@ -1,0 +1,218 @@
+// Warnings: every issue, worst first, with what to do about it; in the strip
+// only while there are issues. Tap a row for its detail panel. Two levels:
+// needs you (bad, solid) and soon (warn, outlined).
+
+import { Tokens, WarnRow, Warnings } from "../tokens.slint";
+import { Page } from "../cells.slint";
+
+component Row inherits Rectangle {
+    in property <WarnRow> item;
+    callback open();
+    height: 92px;
+    border-radius: Tokens.cell-radius;
+    background: item.needs-you ? Tokens.bad-bg : Tokens.cell-bg;
+    TouchArea {
+        clicked => { root.open(); }
+    }
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 10px;
+        Rectangle {
+            width: 4px;
+            border-radius: 2px;
+            background: item.needs-you ? Tokens.bad : Tokens.warn;
+        }
+        VerticalLayout {
+            alignment: space-between;
+            Text {
+                text: item.meta;
+                color: Tokens.muted;
+                font-size: Tokens.small-size;
+                overflow: elide;
+            }
+            Text {
+                text: item.title;
+                color: Tokens.fg;
+                font-size: Tokens.body-size;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: item.fix;
+                color: Tokens.secondary;
+                font-size: Tokens.small-size;
+                font-family: "DejaVu Sans Mono";
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component Detail inherits Rectangle {
+    in property <WarnRow> item;
+    callback close();
+    border-radius: 14px;
+    background: Tokens.cell-bg;
+    // Swallows taps so they don't reach the list underneath.
+    TouchArea { }
+    VerticalLayout {
+        padding: 14px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            Text {
+                text: item.title;
+                color: item.needs-you ? Tokens.bad : Tokens.warn;
+                font-size: Tokens.body-size;
+                font-weight: 700;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                width: 36px;
+                height: 32px;
+                clicked => { root.close(); }
+                Text {
+                    text: "×";
+                    color: Tokens.muted;
+                    font-size: 32px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Text {
+            text: item.detail;
+            color: Tokens.secondary;
+            font-size: Tokens.small-size;
+            wrap: word-wrap;
+        }
+        Text {
+            text: item.facts;
+            color: Tokens.muted;
+            font-size: Tokens.small-size;
+            wrap: word-wrap;
+        }
+        Rectangle { vertical-stretch: 1; }
+        if item.fix-lead != "" : Text {
+            text: item.fix-lead;
+            color: Tokens.muted;
+            font-size: Tokens.small-size;
+            wrap: word-wrap;
+        }
+        if item.fix-code != "" : Rectangle {
+            background: Tokens.bg;
+            border-radius: 8px;
+            HorizontalLayout {
+                padding: 6px;
+                padding-left: 10px;
+                padding-right: 10px;
+                Text {
+                    text: item.fix-code;
+                    color: Tokens.fg;
+                    font-size: Tokens.small-size;
+                    font-family: "DejaVu Sans Mono";
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+export component WarningsPage inherits Page {
+    in property <Warnings> w;
+    /// The open row's index, or -1; Rust keeps it on the same issue as the list changes.
+    in-out property <int> open: -1;
+
+    // Cap: title over the counts. The open detail panel covers it.
+    if root.open < 0 : VerticalLayout {
+        x: 110px;
+        y: 76px;
+        width: 260px;
+        height: 52px;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: "WARNINGS";
+            color: Tokens.muted;
+            font-size: Tokens.title-size;
+            letter-spacing: 2px;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            if w.needs-you > 0 : Text {
+                text: w.needs-you + " needs you";
+                color: Tokens.bad;
+                font-size: Tokens.small-size;
+            }
+            if w.needs-you > 0 && w.soon > 0 : Text {
+                text: " · ";
+                color: Tokens.muted;
+                font-size: Tokens.small-size;
+            }
+            if w.soon > 0 : Text {
+                text: w.soon + " soon";
+                color: Tokens.warn;
+                font-size: Tokens.small-size;
+            }
+        }
+    }
+
+    Flickable {
+        x: 70px;
+        y: 134px;
+        width: 340px;
+        height: 210px;
+        content-width: self.width;
+        visible: root.open < 0;
+        VerticalLayout {
+            alignment: start;
+            spacing: 6px;
+            for r[i] in w.rows : Row {
+                item: r;
+                open => { root.open = i; }
+            }
+        }
+    }
+
+    if w.rows.length == 0 : Text {
+        y: 210px;
+        width: 480px;
+        text: "All sources OK";
+        color: Tokens.ok;
+        font-size: 28px;
+        horizontal-alignment: center;
+    }
+
+    if root.open >= 0 && root.open < w.rows.length : Detail {
+        x: 70px;
+        y: 84px;
+        width: 340px;
+        height: 316px;
+        item: w.rows[root.open];
+        close => { root.open = -1; }
+    }
+
+    if root.open < 0 : VerticalLayout {
+        y: 352px;
+        width: 480px;
+        height: 60px;
+        alignment: start;
+        Text {
+            text: w.caption;
+            color: Tokens.ok;
+            font-size: Tokens.small-size;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: w.checked;
+            color: Tokens.muted;
+            font-size: Tokens.small-size;
+            horizontal-alignment: center;
+        }
+    }
+}
