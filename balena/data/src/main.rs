@@ -184,6 +184,21 @@ fn status_state(status: &str) -> State {
     s
 }
 
+/// The state after a failed poll: the last reading, if there is one, with the
+/// failure's kind as `error`. Before any reading the status is `failed`, so
+/// pages say the data is unavailable instead of loading forever.
+fn failed_state(prev: Option<&State>, kind: &str) -> State {
+    let mut s = prev.cloned().unwrap_or_default();
+    if s.get("status")
+        .and_then(Value::as_str)
+        .is_none_or(|v| v == "starting")
+    {
+        s.insert("status".to_owned(), Value::from("failed"));
+    }
+    s.insert("error".to_owned(), Value::from(kind));
+    s
+}
+
 fn run_provider(shared: &Shared, p: &Arc<dyn Provider>) {
     let name = p.name();
     lock(shared).publish(name, status_state("starting"));
@@ -221,12 +236,7 @@ fn run_provider(shared: &Shared, p: &Arc<dyn Provider>) {
                 }
                 Err(PollError::Failed(kind)) => {
                     log(&format!("{name}: poll failed ({kind})"));
-                    let mut s = side
-                        .entries
-                        .get(name)
-                        .map(|e| e.state.clone())
-                        .unwrap_or_default();
-                    s.insert("error".to_owned(), Value::from(kind.clone()));
+                    let s = failed_state(side.entries.get(name).map(|e| &e.state), &kind);
                     side.publish(name, s);
                     if let Some(e) = side.entries.get_mut(name) {
                         let rec = &mut e.record;
@@ -371,4 +381,30 @@ fn main() -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_poll_keeps_the_last_reading() {
+        let mut ok = status_state("ok");
+        ok.insert("battery_percent".to_owned(), Value::from(64));
+        let s = failed_state(Some(&ok), "Http400");
+        assert_eq!(
+            Value::Object(s),
+            json!({"status": "ok", "battery_percent": 64, "error": "Http400"})
+        );
+    }
+
+    #[test]
+    fn failed_first_poll_is_not_loading() {
+        let s = failed_state(Some(&status_state("starting")), "NoCarInList");
+        assert_eq!(
+            Value::Object(s),
+            json!({"status": "failed", "error": "NoCarInList"})
+        );
+        assert_eq!(failed_state(None, "X")["status"], "failed");
+    }
 }
