@@ -30,6 +30,7 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -56,6 +57,10 @@ const LEEWAY_S: i64 = 60;
 const LOGIN_RETRY_SECONDS: u64 = 6 * 3600;
 /// Transient errors (429, 502-504, transport) on a GET are retried this often.
 const RETRIES: u32 = 2;
+/// Porsche's vehicle list sometimes comes back without the car for a while
+/// (seen 2026-12-19). Only after this many polls in a row without an electric
+/// car is it shown as `no_car`; before that the last reading stays.
+const NO_CAR_POLLS: u32 = 4;
 
 /// Only what the state needs, from the server's cached overview.
 const MEASUREMENTS: &[&str] = &[
@@ -145,6 +150,8 @@ pub struct Porsche {
     /// Serialises polls' use of the token file (there's only one poller, but
     /// the token must never be refreshed twice at once).
     token_lock: Mutex<()>,
+    /// Polls in a row whose vehicle list had no electric car.
+    no_car_polls: AtomicU32,
 }
 
 impl Porsche {
@@ -346,10 +353,14 @@ impl Porsche {
             Self::refresh(agent, token)?;
         }
         let vehicles = Self::get(agent, token, "/connect/v1/vehicles")?;
-        let evs: Vec<&Value> = vehicles
-            .as_array()
-            .map(|v| v.iter().filter(|v| is_ev(v)).collect())
-            .unwrap_or_default();
+        let Some(list) = vehicles.as_array() else {
+            // Not a list at all: Porsche's side, not the account.
+            return Err(PollError::Failed(format!(
+                "VehiclesNotAList({})",
+                json_kind(&vehicles)
+            )));
+        };
+        let evs: Vec<&Value> = list.iter().filter(|v| is_ev(v)).collect();
         let car = evs
             .iter()
             .find(|v| {
@@ -358,9 +369,16 @@ impl Porsche {
             .or_else(|| evs.first())
             .copied();
         let Some(car) = car else {
+            let polls = self.no_car_polls.fetch_add(1, Ordering::Relaxed) + 1;
+            // What came back, without VINs, so the log says why.
+            let shape = list_shape(list);
+            if polls < NO_CAR_POLLS {
+                // Keep the last reading and try again at the usual interval.
+                return Err(PollError::Failed(format!("NoCarInList({shape})")));
+            }
+            eprintln!("data: porsche: no electric car in {polls} polls ({shape})");
             return Err(
                 ProviderError::new("no_car", "No electric car on this Porsche ID")
-                    .retry_after(LOGIN_RETRY_SECONDS)
                     .severity(Severity::NeedsYou)
                     .fix(Fix::text(
                         "Check PORSCHE_VIN, or log in with the Porsche ID that owns the car",
@@ -368,6 +386,7 @@ impl Porsche {
                     .into(),
             );
         };
+        self.no_car_polls.store(0, Ordering::Relaxed);
         let vin = car.get("vin").and_then(Value::as_str).unwrap_or_default();
         let query: Vec<String> = MEASUREMENTS.iter().map(|m| format!("mf={m}")).collect();
         let status = Self::get(
@@ -423,6 +442,31 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
         Some("image/webp")
     } else {
         None
+    }
+}
+
+/// A vehicle list's shape for the log: its length and each entry's engine.
+fn list_shape(list: &[Value]) -> String {
+    let engines: Vec<&str> = list
+        .iter()
+        .map(|v| {
+            v.pointer("/modelType/engine")
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+        })
+        .collect();
+    format!("vehicles={} engines=[{}]", list.len(), engines.join(","))
+}
+
+/// The JSON type of `v`, for the log.
+fn json_kind(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
     }
 }
 
@@ -625,6 +669,7 @@ pub fn create() -> Result<Option<Porsche>, String> {
         interval: 60 * minutes,
         dir,
         token_lock: Mutex::new(()),
+        no_car_polls: AtomicU32::new(0),
     }))
 }
 
@@ -753,6 +798,17 @@ mod tests {
         assert_eq!(image_type(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
         assert_eq!(image_type(&[0xff, 0xd8, 0xff, 0xe0]), Some("image/jpeg"));
         assert_eq!(image_type(b"<html>"), None);
+    }
+
+    #[test]
+    fn list_shapes() {
+        let list = json!([{"vin": "WP0", "modelType": {"engine": "COMBUSTION"}}, {"vin": "WP1"}]);
+        assert_eq!(
+            list_shape(list.as_array().unwrap()),
+            "vehicles=2 engines=[COMBUSTION,?]"
+        );
+        assert_eq!(list_shape(&[]), "vehicles=0 engines=[]");
+        assert_eq!(json_kind(&json!({"error": 1})), "object");
     }
 
     #[test]
