@@ -115,6 +115,7 @@ left→right and y top→bottom, with the Pi's USB ports at the bottom right.
 - `src/main.rs`: FT5x06 reading, coordinate transform, uinput device.
 - `src/i2c.rs`: bit-banged open-drain I2C on rppal `IoPin`s.
 - `deploy/hyperpixel2r-touch.service`: systemd unit.
+- `firmware/ring/`: firmware for the ring round the screen (see [its README](firmware/ring/README.md)).
 - `tools/`: reference tools from the investigation (see [NOTES.md](NOTES.md)).
 - `balena/`: the balenaOS kiosk (see [its README](balena/README.md)).
 

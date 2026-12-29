@@ -1,0 +1,9 @@
+[package]
+name = "ring-decoder"
+version = "0.1.0"
+edition = "2024"
+description = "Turns the kiosk ring's two Hall latches into clicks"
+license = "MIT"
+publish = false
+
+[dependencies]
