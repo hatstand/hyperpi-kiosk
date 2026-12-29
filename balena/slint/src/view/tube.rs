@@ -7,6 +7,8 @@ use super::{Cell, GOOD, MUTED, NORMAL, WARN};
 use crate::sources::tfl::{Arrival, Line};
 
 pub const STATUS_STALE_SECS: i64 = 5 * 60;
+/// The lines Home shows, whatever KIOSK_TUBE_LINES says.
+pub const HOME_LINES: [&str; 2] = ["victoria", "piccadilly"];
 pub const MAX_DEPARTURE_ROWS: usize = 4;
 
 #[derive(Default)]
@@ -76,77 +78,46 @@ pub fn line_colour(id: &str) -> u32 {
     }
 }
 
-struct LineState<'a> {
-    id: &'a str,
-    name: &'a str,
-    level: u8,
-    text: String,
+/// Every line to ask TfL about: Home's, then KIOSK_TUBE_LINES, each once.
+pub fn status_lines(configured: &[String]) -> Vec<String> {
+    let mut lines: Vec<String> = HOME_LINES.map(str::to_owned).to_vec();
+    for l in configured {
+        if !lines.contains(l) {
+            lines.push(l.clone());
+        }
+    }
+    lines
 }
 
-/// A pair cell for `lines`: the worst disrupted line, else the first one.
-pub fn cell(t: &Tube, lines: &[String]) -> Cell {
-    let Some(data) = &t.lines else {
-        let value = if t.lines_error { "No data" } else { "…" };
+/// One line's status cell.
+pub fn cell(t: &Tube, id: &str) -> Cell {
+    let line = t.lines.iter().flatten().find(|l| l.id == id);
+    let Some(line) = line else {
+        let loading = t.lines.is_none() && !t.lines_error;
         return Cell {
             label: "Tube".into(),
-            value: value.into(),
+            value: if loading { "…" } else { "No data" }.into(),
             tone: MUTED,
             ..Cell::default()
         };
     };
-    let states: Vec<LineState> = lines
+    // A line can report several statuses (part closure + minor delays): show the worst.
+    let worst = line
+        .line_statuses
         .iter()
-        .filter_map(|id| data.iter().find(|l| &l.id == id))
-        .map(|l| {
-            // A line can report several statuses (part closure + minor delays): show the worst.
-            let worst = l
-                .line_statuses
-                .iter()
-                .max_by_key(|s| level(s.status_severity));
-            LineState {
-                id: &l.id,
-                name: &l.name,
-                level: worst.map_or(0, |s| level(s.status_severity)),
-                text: match worst {
-                    Some(s) if level(s.status_severity) != 0 => {
-                        s.status_severity_description.clone()
-                    }
-                    _ => "Good service".into(),
-                },
-            }
-        })
-        .collect();
-    let worst = states
-        .iter()
-        .filter(|s| s.level >= 2)
-        .max_by_key(|s| s.level);
-    let Some(shown) = worst.or(states.first()) else {
-        return Cell {
-            label: "Tube".into(),
-            value: "No data".into(),
-            tone: MUTED,
-            ..Cell::default()
-        };
-    };
-    let n_bad = states.iter().filter(|s| s.level >= 2).count();
-    let all_closed = states.iter().all(|s| s.level == 1);
-    let (text, tone) = match worst {
-        Some(w) => (short_status(&w.text), WARN),
-        None if all_closed => ("Closed".into(), MUTED),
-        None => ("Good".into(), GOOD),
-    };
-    let more = if n_bad > 1 {
-        format!(" +{}", n_bad - 1)
-    } else {
-        String::new()
+        .max_by_key(|s| level(s.status_severity));
+    let (value, tone) = match worst.map(|s| (level(s.status_severity), s)) {
+        None | Some((0, _)) => ("Good".into(), GOOD),
+        Some((1, _)) => ("Closed".into(), MUTED),
+        Some((_, s)) => (short_status(&s.status_severity_description), WARN),
     };
     Cell {
-        label: format!("{}{more}", shown.name),
+        label: line.name.clone(),
         label_tone: NORMAL,
-        value: text,
+        value,
         unit: String::new(),
         tone,
-        bar: Some(line_colour(shown.id)),
+        bar: Some(line_colour(id)),
     }
 }
 
@@ -303,30 +274,40 @@ mod tests {
         }
     }
 
-    fn lines(ids: &[&str]) -> Vec<String> {
-        ids.iter().map(|s| (*s).to_owned()).collect()
-    }
-
     #[test]
-    fn shows_worst_line() {
+    fn each_line_has_its_own_status() {
+        let mut piccadilly = line("piccadilly", "Piccadilly", 9, "Minor Delays");
+        piccadilly.line_statuses.push(LineStatus {
+            status_severity: 6,
+            status_severity_description: "Severe Delays".into(),
+        });
         let t = Tube {
             lines: Some(vec![
                 line("victoria", "Victoria", 10, "Good Service"),
-                line("mildmay", "Mildmay", 9, "Minor Delays"),
-                line("windrush", "Windrush", 6, "Severe Delays"),
+                piccadilly,
             ]),
             ..Tube::default()
         };
-        let c = cell(&t, &lines(&["victoria", "mildmay", "windrush"]));
+        let c = cell(&t, "victoria");
         assert_eq!(
             (c.label.as_str(), c.value.as_str(), c.tone, c.bar),
-            ("Windrush +1", "Severe", WARN, Some(0xdc241f))
+            ("Victoria", "Good", GOOD, Some(0x0098d4))
         );
-        // Travel's cells show one line each.
-        let one = cell(&t, &lines(&["victoria"]));
+        // The worst of a line's statuses.
+        let c = cell(&t, "piccadilly");
         assert_eq!(
-            (one.label.as_str(), one.value.as_str(), one.tone),
-            ("Victoria", "Good", GOOD)
+            (c.label.as_str(), c.value.as_str(), c.tone, c.bar),
+            ("Piccadilly", "Severe", WARN, Some(0x003688))
+        );
+        assert_eq!(cell(&t, "mildmay").value, "No data");
+    }
+
+    #[test]
+    fn polls_home_lines_and_configured_lines_once() {
+        let configured = ["victoria", "mildmay"].map(str::to_owned);
+        assert_eq!(
+            status_lines(&configured),
+            ["victoria", "piccadilly", "mildmay"]
         );
     }
 
@@ -336,7 +317,7 @@ mod tests {
             lines: Some(vec![line("victoria", "Victoria", 20, "Service Closed")]),
             ..Tube::default()
         };
-        let c = cell(&t, &lines(&["victoria"]));
+        let c = cell(&t, "victoria");
         assert_eq!((c.value.as_str(), c.tone), ("Closed", MUTED));
     }
 

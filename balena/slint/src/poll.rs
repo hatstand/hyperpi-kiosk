@@ -11,7 +11,7 @@ use crate::config::{Config, Page};
 use crate::health::{Health, Issue, Severity, Source};
 use crate::sources::Sources;
 use crate::sources::weather::{LONDON, PlaceProblem};
-use crate::view::{self, Readings, View, bus};
+use crate::view::{self, Readings, View, bus, tube};
 
 const BUS_EVERY: Duration = Duration::from_secs(30);
 const CLOSURES_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -129,7 +129,7 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             tasks.bus.again(t, BUS_EVERY);
         }
         if tasks.tube_status.ready(t) {
-            let got = sources.line_status(&config.tube_lines);
+            let got = sources.line_status(&tube::status_lines(&config.tube_lines));
             tfl_health(&mut health, config, got.as_ref().err());
             match got {
                 Ok(lines) => {

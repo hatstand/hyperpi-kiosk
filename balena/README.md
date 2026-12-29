@@ -99,7 +99,7 @@ device variables in balena, not GitHub secrets, since they're read at runtime.
 | Variable | Used by | Value |
 |---|---|---|
 | `KIOSK_UNITS` | all pages | Units everywhere: `uk` (default: °C, miles, mph), `metric` (°C, km, km/h) or `us` (°F, miles, mph). Power stays in kW/W. An unknown value falls back to `uk` and shows a warning |
-| `KIOSK_TUBE_LINES` | Home, Travel | Comma-separated TfL line ids, in display order. Default `victoria,mildmay,windrush` (Highbury & Islington) |
+| `KIOSK_TUBE_LINES` | Travel | Comma-separated TfL line ids, in display order; Travel shows the first two. Home always shows Victoria and Piccadilly. Default `victoria,mildmay,windrush` (Highbury & Islington) |
 | `KIOSK_TUBE_STOP` | Tube | Comma-separated StopPoint ids for the Tube page's departures, in display order, e.g. `940GZZLUHAI,940GZZLUAGL` (Highbury & Islington, Angel). Default `940GZZLUHAI`. One row per station, line and direction, four rows at most. Find ids with `https://api.tfl.gov.uk/StopPoint/Search/<name>?modes=tube` |
 | `KIOSK_WEATHER_PLACE` | Home, Weather | Town or district for the weather, e.g. `Islington`. Add a country or region when the name is common: `Richmond, England`, `Islington, GB`. Looked up once at startup (Open-Meteo geocoding); an unknown or ambiguous name shows as a warning. Default London |
 | `KIOSK_TFL_APP_KEY` | buses, tube | Optional [TfL API](https://api-portal.tfl.gov.uk/) key; anonymous access works at a lower rate limit |
