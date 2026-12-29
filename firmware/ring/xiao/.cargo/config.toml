@@ -1,0 +1,13 @@
+[build]
+target = "xtensa-esp32s3-none-elf"
+
+[target.xtensa-esp32s3-none-elf]
+runner = "espflash flash --chip esp32s3"
+rustflags = [
+    "-C", "link-arg=-Wl,-Tlinkall.x",
+    "-C", "link-arg=-nostartfiles",
+]
+
+# There is no prebuilt core for Xtensa.
+[unstable]
+build-std = ["core"]

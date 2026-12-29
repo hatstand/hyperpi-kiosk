@@ -91,6 +91,42 @@ jobs:
           name: slint-screenshots
           path: balena/slint/*.png
 
+  ring:
+    name: Ring firmware (Rust fmt, clippy, tests, ESP32-S3 build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Decoder
+        working-directory: firmware/ring/decoder
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      # Stable Rust has no Xtensa target, so this installs Espressif's as "esp".
+      - uses: esp-rs/xtensa-toolchain@v1.7
+        with:
+          buildtargets: esp32s3
+          ldproxy: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: firmware/ring/xiao
+      - name: Firmware
+        working-directory: firmware/ring/xiao
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --release -- -D warnings
+          cargo build --locked --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ring-xiao
+          path: firmware/ring/xiao/target/xtensa-esp32s3-none-elf/release/ring-xiao
+          if-no-files-found: error
+
   creds:
     name: Credential CLI (ruff, ty, pytest)
     runs-on: ubuntu-latest
