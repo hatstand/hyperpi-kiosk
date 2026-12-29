@@ -87,9 +87,8 @@ pub fn apply(ui: &Kiosk, v: &View, pages: &[Page]) {
         temp: s(&v.home.weather.temp),
         stale: v.home.weather.stale,
     });
-    ui.set_home_bus_a(home_dir(&v.home.bus[0]));
-    ui.set_home_bus_b(home_dir(&v.home.bus[1]));
-    ui.set_home_tube(cell(&v.home.tube));
+    ui.set_home_bus(home_dir(&v.home.bus));
+    ui.set_home_tube(list(v.home.tube.iter().map(cell).collect()));
     ui.set_home_taycan(cell(&v.home.taycan));
 
     ui.set_travel_bus_a(detail_dir(&v.travel.bus[0]));

@@ -1,19 +1,19 @@
-// Home: clock and weather in the cap, both 153 directions in the hero, worst tube
-// line and Taycan battery in the pair. No date, no ring; the clock isn't a hero.
+// Home: clock and weather in the cap, the southbound 153 over the Victoria and
+// Piccadilly statuses in the hero, Taycan battery below. No date, no ring; the clock isn't a hero.
 
 import { Tokens, Cell, BusDir, WeatherCap, WarnChip } from "../tokens.slint";
 import { Page, Hero, PairRow, PairCell, RouteBadge, WeatherIcon } from "../cells.slint";
 
-/// One direction of the 153: route and destination over "then …", next bus big on the right.
+/// The 153: route and destination over "then …", next bus big on the right.
 component BusCell inherits Rectangle {
     in property <BusDir> dir;
-    height: 78px;
+    height: 72px;
     background: Tokens.cell-bg;
     border-radius: Tokens.cell-radius;
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 12px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
         VerticalLayout {
             alignment: center;
             spacing: 4px;
@@ -24,7 +24,8 @@ component BusCell inherits Rectangle {
                 Text {
                     text: dir.to;
                     color: Tokens.fg;
-                    font-size: 22px;
+                    // Any bigger and "Liverpool St" is cut short beside "due" or "12 min".
+                    font-size: 20px;
                     font-weight: 700;
                     overflow: elide;
                     vertical-alignment: center;
@@ -64,9 +65,8 @@ component BusCell inherits Rectangle {
 export component HomePage inherits Page {
     in property <string> clock;
     in property <WeatherCap> weather;
-    in property <BusDir> bus-a;
-    in property <BusDir> bus-b;
-    in property <Cell> tube;
+    in property <BusDir> bus;
+    in property <[Cell]> tube;
     in property <Cell> taycan;
     in property <WarnChip> chip;
     /// The chip opens the Warnings page.
@@ -114,13 +114,15 @@ export component HomePage inherits Page {
     Hero {
         VerticalLayout {
             spacing: 8px;
-            BusCell { dir: bus-a; }
-            BusCell { dir: bus-b; }
+            BusCell { dir: bus; }
+            HorizontalLayout {
+                spacing: 8px;
+                for c in tube : PairCell { width: 172px; cell: c; value-size: 30px; value-top: true; }
+            }
         }
     }
 
     PairRow {
-        PairCell { cell: tube; value-size: 26px; value-top: true; }
         PairCell { cell: taycan; }
     }
 

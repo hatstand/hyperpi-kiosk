@@ -71,6 +71,7 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
         tube: tube::Tube {
             lines: Some(vec![
                 line("victoria", "Victoria", 10, "Good Service"),
+                line("piccadilly", "Piccadilly", 6, "Severe Delays"),
                 line("mildmay", "Mildmay", 9, "Minor Delays"),
                 line("windrush", "Windrush", 10, "Good Service"),
             ]),

@@ -54,8 +54,10 @@ pub struct Cell {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Home {
     pub weather: weather::Cap,
-    pub bus: [bus::HomeDir; 2],
-    pub tube: Cell,
+    /// Southbound only.
+    pub bus: bus::HomeDir,
+    /// One cell per tube::HOME_LINES.
+    pub tube: Vec<Cell>,
     pub taycan: Cell,
 }
 
@@ -96,8 +98,11 @@ pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
     View {
         home: Home {
             weather: weather::cap(&r.weather, c.units, now),
-            bus: [bus::home(&r.bus, 0, now), bus::home(&r.bus, 1, now)],
-            tube: tube::cell(&r.tube, &c.tube_lines),
+            bus: bus::home(&r.bus, bus::SOUTHBOUND, now),
+            tube: tube::HOME_LINES
+                .iter()
+                .map(|l| tube::cell(&r.tube, l))
+                .collect(),
             taycan: taycan::pair(r.porsche.as_ref()),
         },
         travel: Travel {
@@ -106,7 +111,7 @@ pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
                 .tube_lines
                 .iter()
                 .take(2)
-                .map(|l| tube::cell(&r.tube, std::slice::from_ref(l)))
+                .map(|l| tube::cell(&r.tube, l))
                 .collect(),
         },
         tube: tube::departures(&r.tube, now),

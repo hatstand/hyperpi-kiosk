@@ -9,6 +9,9 @@ use chrono::{DateTime, Local, Utc};
 pub const LINE: &str = "153";
 pub const STALE_SECS: i64 = 120;
 
+/// Index into DIRECTIONS of the one Home shows; Travel shows both.
+pub const SOUTHBOUND: usize = 1;
+
 pub struct Stop {
     pub id: &'static str,
     pub name: &'static str,
