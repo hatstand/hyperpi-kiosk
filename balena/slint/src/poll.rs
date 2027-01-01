@@ -167,6 +167,7 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
                 None => health.ok(Source::Chargers, Utc::now()),
             }
             let mut issues = charger_config.clone();
+            issues.extend(view::chargers::gone_issues(&r.chargers));
             issues.extend(view::chargers::stale_issues(&r.chargers, Utc::now()));
             health.issues(Source::Chargers, issues);
             tasks.chargers.again(t, config.ev_every);
@@ -466,6 +467,7 @@ impl Oevm {
         c: &mut view::chargers::Chargers,
     ) -> Option<String> {
         let mut failures = vec![];
+        let mut gone = vec![];
         let base = &config.ev_base;
         let mut shards: std::collections::HashMap<String, Option<crate::sources::oevm::Live>> =
             std::collections::HashMap::new();
@@ -500,8 +502,15 @@ impl Oevm {
                     .is_some_and(|(at, _)| at.elapsed() < OEVM_DETAIL_EVERY);
                 if !fresh {
                     match sources.oevm_detail(base, key) {
-                        Ok(d) => {
+                        Ok(Some(d)) => {
                             self.details.insert(key.clone(), (Instant::now(), d));
+                        }
+                        // Count the site's other locations without it.
+                        Ok(None) => {
+                            log(&format!("chargers: {key}: not in OEVM"));
+                            self.details.remove(key);
+                            gone.push(key.clone());
+                            continue;
                         }
                         Err(e) => {
                             log(&format!("chargers: {key}: {e}"));
@@ -516,9 +525,11 @@ impl Oevm {
                 parts.push(view::chargers::summarise(site, key, detail, live));
             }
             if !failed {
-                c.results[i] = Some(view::chargers::merge(&parts)); // else keep the previous answer
+                // else keep the previous answer
+                c.results[i] = (!parts.is_empty()).then(|| view::chargers::merge(&parts));
             }
         }
+        c.gone = gone;
         (!failures.is_empty()).then(|| {
             format!(
                 "{} of {} sites: {}",
@@ -527,5 +538,68 @@ impl Oevm {
                 failures[0]
             )
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    use super::*;
+
+    const LISTED: &str = "aa00000000000001";
+    const MOVED: &str = "bb00000000000002";
+
+    /// Serves LISTED's detail file and 404s everything else.
+    fn oevm_server() -> String {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let request = lines.next().unwrap().unwrap();
+                while lines.next().is_some_and(|l| !l.unwrap().is_empty()) {}
+                let (status, body) = if request.contains(LISTED) {
+                    let body = r#"{"fetched_at":"2027-01-01T04:18:02Z","location":
+                        {"evses":[{"uid":"1","status":"available"}]}}"#;
+                    ("200 OK", body)
+                } else {
+                    ("404 Not Found", "")
+                };
+                let n = body.len();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{body}"
+                );
+            }
+        });
+        base
+    }
+
+    #[test]
+    fn a_moved_location_does_not_blank_its_site() {
+        let sites = format!(r#"[{{"oevm":["{MOVED}","{LISTED}"]}},{{"oevm":"{MOVED}"}}]"#);
+        let base = oevm_server();
+        let config = Config::from_vars(|name| match name {
+            "KIOSK_EV_SITES" => Some(sites.clone()),
+            "KIOSK_EV_OEVM_URL" => Some(base.clone()),
+            _ => None,
+        });
+        let (sites, _) = view::chargers::parse_sites(config.ev_sites.as_deref());
+        let mut c = view::chargers::Chargers {
+            results: vec![None; sites.len()],
+            sites,
+            gone: vec![],
+        };
+        let failed = Oevm::default().poll(&Sources::new(&config), &config, &mut c);
+        assert_eq!(failed, None);
+        assert_eq!(
+            c.results[0].as_ref().map(|s| (s.free, s.total)),
+            Some((1, 1))
+        );
+        assert_eq!(c.results[1], None);
+        assert_eq!(c.gone, [MOVED, MOVED]);
     }
 }

@@ -11,9 +11,14 @@ use serde_json::value::RawValue;
 use super::Sources;
 
 impl Sources {
-    /// data/loc/<key[0:2]>/<key>.json
-    pub fn oevm_detail(&self, base: &str, key: &str) -> Result<Detail, String> {
-        self.get(&format!("{base}/loc/{}/{key}.json", &key[..2]), &[])
+    /// data/loc/<key[0:2]>/<key>.json. None when OEVM has no such location: a key
+    /// changes when a charger moves to another operator's feed.
+    pub fn oevm_detail(&self, base: &str, key: &str) -> Result<Option<Detail>, String> {
+        match self.get(&format!("{base}/loc/{}/{key}.json", &key[..2]), &[]) {
+            Ok(detail) => Ok(Some(detail)),
+            Err(e) if e == "HTTP 404" => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// data/live/<prefix>.json, keeping only the locations asked for (a shard
