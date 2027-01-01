@@ -218,8 +218,10 @@ pub fn merge(parts: &[Summary]) -> Summary {
 #[derive(Default)]
 pub struct Chargers {
     pub sites: Vec<Site>,
-    /// Per site, None until its first good fetch.
+    /// Per site, None until its first good fetch, or when OEVM has none of its locations.
     pub results: Vec<Option<Summary>>,
+    /// Configured keys OEVM has no location for, so they aren't counted.
+    pub gone: Vec<String>,
 }
 
 /// Garage's cell: "Chargers" over a big "3 free"; the label turns into a stale warning.
@@ -300,6 +302,36 @@ pub fn config_issues(raw: Option<&str>, sites: &[Site], listed: Option<usize>) -
         ];
     }
     vec![]
+}
+
+/// Keys OEVM no longer lists. Retrying won't help: KIOSK_EV_SITES needs the new keys.
+pub fn gone_issues(c: &Chargers) -> Vec<Issue> {
+    if c.gone.is_empty() {
+        return vec![];
+    }
+    let sites: Vec<String> = c
+        .sites
+        .iter()
+        .filter_map(|s| {
+            let n = s.oevm.iter().filter(|k| c.gone.contains(k)).count();
+            let name = s.name.as_deref().unwrap_or(&s.oevm[0]);
+            (n > 0).then(|| format!("{name} ({n} of {})", s.oevm.len()))
+        })
+        .collect();
+    let n = c.gone.len();
+    let s = if n == 1 { "" } else { "s" };
+    vec![
+        Issue::new(
+            "site_gone",
+            Severity::NeedsYou,
+            format!("{n} charger location{s} not found"),
+        )
+        .detail(format!(
+            "OEVM has no location under the keys set for {}. Keys change when a charger moves to another operator's feed.",
+            sites.join(", ")
+        ))
+        .fix_text(SET_SITES),
+    ]
 }
 
 /// OEVM can fall behind while our fetches still work, so check the statuses' own time.
@@ -429,11 +461,32 @@ mod tests {
     }
 
     #[test]
+    fn says_which_sites_lost_locations() {
+        let other = "fedcba9876543210";
+        let street = Site {
+            name: Some("Street".into()),
+            oevm: vec![other.into(), "00112233445566ff".into()],
+            ..site()
+        };
+        let mut c = Chargers {
+            sites: vec![site(), street],
+            ..Chargers::default()
+        };
+        assert!(gone_issues(&c).is_empty());
+        c.gone = vec![other.into()];
+        let issues = gone_issues(&c);
+        assert_eq!(issues[0].title, "1 charger location not found");
+        let detail = issues[0].detail.as_deref().unwrap();
+        assert!(detail.contains("Street (1 of 2)") && !detail.contains("Hub"));
+    }
+
+    #[test]
     fn cell_says_free_or_stale() {
         let now = parse_time(Some("2026-12-12T10:00:00Z")).unwrap();
         let mut c = Chargers {
             sites: vec![site()],
             results: vec![None],
+            gone: vec![],
         };
         assert_eq!(cell(&c, now).value, "…");
         c.results[0] = Some(Summary {

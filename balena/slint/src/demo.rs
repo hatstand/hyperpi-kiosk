@@ -177,6 +177,7 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
                 evses: vec![],
                 min_kw: None,
             }],
+            gone: vec![],
             results: vec![Some(Summary {
                 free: 3,
                 total: 4,

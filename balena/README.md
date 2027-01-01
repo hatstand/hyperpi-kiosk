@@ -356,17 +356,21 @@ ESB's 50 kW chargers on Brewery Rd (870 m):
 
 ```json
 [
-  {"name": "Ellington & Bride St", "oevm": ["b3d6cb38a5913672", "b615f97c4e39bc4e",
-    "eb9fe9eacf69d993", "5d9f472afdd65b0e", "4c663e7d6071b2c5", "cc98bc9e08096a7f",
-    "ac9e8dde71d595c1"]},
+  {"name": "Ellington & Bride St", "oevm": ["af88d89584d34279", "56724a3fc267a7ec",
+    "81b72ec5d5b07aa7", "c9f29c5f8293a53f", "19cc6d0761a7b6bd", "5865c41b8a56e255"]},
   {"name": "Sheringham Rd bp", "oevm": "962d0f8aad653fde"},
   {"name": "Holloway Rd Shell", "oevm": "0c1dc13e25542ea9"},
   {"name": "Brewery Rd ESB", "oevm": "052fb8fab9941063", "minKw": 50}
 ]
 ```
 
+Keys aren't permanent: each is a hash of OEVM's location id, which starts with the operator's
+id, so it changes when a charger moves to another operator's feed (ubitricity's lamp posts
+moved to Shell Recharge's on 2026-12-23). The kiosk leaves out a location OEVM no longer
+has, and the Warnings page names its site; look up the new key in `locations.geojson`.
+
 The Warnings page shows `chargers` issues: failed fetches, a missing or invalid
-`KIOSK_EV_SITES` (needs you), and OEVM statuses more than three hours old even when fetches
+`KIOSK_EV_SITES` or keys OEVM no longer has (needs you), and OEVM statuses more than three hours old even when fetches
 succeed.
 
 OEVM's `working` status (in service, availability not published) doesn't count as free.
