@@ -82,7 +82,7 @@ jobs:
       # Renders every page with demo data through the Pi's software renderer.
       - run: |
           cargo build --locked
-          for page in home travel tube garage weather heating energy warnings; do
+          for page in home travel tube garage weather heating energy bindicator warnings; do
             cargo run --locked -- --screenshot "$page.png" --page "$page"
           done
           cargo run --locked -- --screenshot warnings-detail.png --page warnings --open 0

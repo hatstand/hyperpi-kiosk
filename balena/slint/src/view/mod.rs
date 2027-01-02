@@ -27,7 +27,8 @@ pub struct Readings {
     /// None until the first answer; Err when the sidecar is unreachable.
     pub porsche: Option<Result<Porsche, ()>>,
     pub home_assistant: Option<Result<HomeAssistant, ()>>,
-    /// The last good answer; a failed poll keeps it, since bin days rarely change.
+    /// The last answer with dates, which a failed poll keeps since bin days rarely
+    /// change; before one, only a status.
     pub bindicator: Option<Bindicator>,
     /// The Taycan's picture, once fetched for the path /porsche names.
     pub picture: Option<taycan::Picture>,
@@ -93,6 +94,7 @@ pub struct View {
     pub weather: weather::Hero,
     pub heating: zones::Zones,
     pub energy: Energy,
+    pub bindicator: bindicator::All,
     pub warnings: warnings::Warnings,
 }
 
@@ -130,6 +132,7 @@ pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
             today: energy::cell(r.home_assistant.as_ref(), energy::Which::Today, now),
             cost: energy::cell(r.home_assistant.as_ref(), energy::Which::Cost, now),
         },
+        bindicator: bindicator::all(r.bindicator.as_ref(), now.with_timezone(&Local)),
         warnings: warnings::warnings(&r.health, now),
     }
 }

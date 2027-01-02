@@ -1,0 +1,67 @@
+// Bins: a row per kind of collection in the tall hero, four at most: its icon and
+// name, a second line ("then 21 Jan", or "usually Thu" when a holiday moved it), and
+// the next day. Lit like Home's Bindicator when it's time to put it out.
+
+import { Tokens, BinKind } from "../tokens.slint";
+import { Page, Cap, Hero, Message, WeatherIcon, BinIcons } from "../cells.slint";
+
+component Row inherits Rectangle {
+    in property <BinKind> bin;
+    property <color> colour: bin.name == "Rubbish" ? Tokens.fg : Tokens.ok;
+    height: 64px;
+    background: bin.lit ? colour : Tokens.cell-bg;
+    border-radius: Tokens.cell-radius;
+    WeatherIcon {
+        x: 12px;
+        y: 16px;
+        size: 32px;
+        stroke-px: 2px;
+        icon: BinIcons.path(bin.name);
+        colour: bin.lit ? Tokens.cell-bg : root.colour;
+    }
+    HorizontalLayout {
+        x: 54px;
+        width: parent.width - 66px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: bin.name;
+                color: bin.lit ? Tokens.cell-bg : Tokens.secondary;
+                font-size: Tokens.body-size;
+                overflow: elide;
+            }
+            if bin.sub != "" : Text {
+                text: bin.sub;
+                color: bin.lit ? Tokens.cell-bg : Tokens.muted;
+                font-size: Tokens.small-size;
+                overflow: elide;
+            }
+        }
+        Text {
+            horizontal-stretch: 0;
+            text: bin.when;
+            color: bin.lit ? Tokens.cell-bg : Tokens.fg;
+            font-size: 26px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component BindicatorPage inherits Page {
+    in property <[BinKind]> rows;
+    in property <string> msg;
+
+    Cap { title: "BINS"; }
+    Hero {
+        tall: true;
+        if msg != "" : Message { text: msg; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            for r in rows : Row { bin: r; }
+        }
+    }
+}

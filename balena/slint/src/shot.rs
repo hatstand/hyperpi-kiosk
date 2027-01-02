@@ -101,6 +101,7 @@ fn slot(s: &ui::Slots, page: Page) -> i32 {
         Page::Weather => s.weather,
         Page::Heating => s.heating,
         Page::Energy => s.energy,
+        Page::Bindicator => s.bindicator,
         Page::Warnings => s.warnings,
     }
     .max(0)

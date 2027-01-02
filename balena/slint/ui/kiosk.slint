@@ -3,7 +3,7 @@
 // at slot -1, off the strip. Rust (src/ui.rs) fills in every page's data and the
 // slots; this file lays them out and handles the swipe and the ring.
 
-import { Tokens, Cell, BinSign, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
+import { Tokens, Cell, BinKind, BinSign, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
 import { HomePage } from "pages/home.slint";
 import { TravelPage } from "pages/travel.slint";
 import { TubePage } from "pages/tube.slint";
@@ -11,9 +11,10 @@ import { GaragePage } from "pages/garage.slint";
 import { WeatherPage } from "pages/weather.slint";
 import { HeatingPage } from "pages/heating.slint";
 import { EnergyPage } from "pages/energy.slint";
+import { BindicatorPage } from "pages/bindicator.slint";
 import { WarningsPage } from "pages/warnings.slint";
 
-export { Tokens, Cell, BinSign, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
+export { Tokens, Cell, BinKind, BinSign, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
 
 export component Kiosk inherits Window {
     width: 480px;
@@ -48,6 +49,8 @@ export component Kiosk inherits Window {
     in property <Cell> energy-power;
     in property <Cell> energy-today;
     in property <Cell> energy-cost;
+    in property <[BinKind]> bindicator-rows;
+    in property <string> bindicator-msg;
     in property <WarnChip> home-chip;
     in property <Warnings> warnings;
     /// The open warning's row, or -1.
@@ -208,6 +211,11 @@ export component Kiosk inherits Window {
                 power: root.energy-power;
                 today: root.energy-today;
                 cost: root.energy-cost;
+            }
+            if root.slots.bindicator >= 0 : BindicatorPage {
+                x: root.slots.bindicator * 480px;
+                rows: root.bindicator-rows;
+                msg: root.bindicator-msg;
             }
             if root.slots.warnings >= 0 : WarningsPage {
                 x: root.slots.warnings * 480px;

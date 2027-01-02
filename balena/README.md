@@ -19,7 +19,7 @@ balenaOS dashboard kiosk for a Raspberry Pi Zero 2 W with a Pimoroni HyperPixel 
 | `docker-compose.yml` | One privileged `browser` service, built from `browser/Dockerfile` with `balena/` as the context. It is one container on purpose: each extra container costs a containerd shim (~16 MB) on the 512 MB Pi |
 | `touch/` | Where `build.sh` (or CI) stages the static touch binary for the image |
 | `browser/` | The image (the service keeps its old name so balena keeps its variables): Debian trixie + `kmod`, with the data server and the UI built in Rust stages; the entrypoint mounts devtmpfs, loads `uinput`, starts the touch daemon and the data server (restarting either if it dies), runs udevd, waits for the touch device, then runs `kiosk-slint` |
-| `slint/` | The dashboard UI (`kiosk-slint`, Rust + Slint): pages Home, Travel, Tube, Garage, Weather, Heating and Energy, plus Warnings while any source has an issue. `src/poll.rs` polls the sources, `src/view/` formats each page, `ui/` lays them out |
+| `slint/` | The dashboard UI (`kiosk-slint`, Rust + Slint): pages Home, Travel, Tube, Garage, Weather, Heating, Energy and Bins, plus Warnings while any source has an issue. `src/poll.rs` polls the sources, `src/view/` formats each page, `ui/` lays them out |
 | `data/` | Local data server (Rust, `kiosk-data`): polls APIs the page can't call itself (secrets, logins, the LAN) and serves JSON on `http://127.0.0.1:8081/<provider>`. One module per provider in `data/src/` |
 | `build.sh` | Cross-compiles the touch daemon (static aarch64-musl) from the repo root into `touch/` |
 | `overlay/` | `vc4-kms-dpi-hyperpixel2r-ordered` overlay source plus compiled `.dtbo`, the upstream source it derives from, and `build.sh` (dtc in a container) |
@@ -86,7 +86,7 @@ balena push <org>/<fleet> --source .
 The dashboard's pages swipe left and right; the dots at the bottom also take a tap. The
 ring round the screen ([`../firmware/ring`](../firmware/ring)) turns them too, as do the
 Left and Right keys of any USB keyboard. `KIOSK_PAGES` picks which pages to show, as a
-comma-separated list from `home,travel,tube,garage,weather,heating,energy` (default all;
+comma-separated list from `home,travel,tube,garage,weather,heating,energy,bindicator` (default all;
 Warnings always shows while there are issues). After `KIOSK_HOME_AFTER_S` seconds without
 a touch or a turn of the ring the dashboard returns to Home (default 120; `0` turns this
 off). Travel's two tube cells show the first two lines of `KIOSK_TUBE_LINES`; the Tube
@@ -245,6 +245,10 @@ Home shows both beside the Taycan, each with its next day: rubbish (a white bin)
 recycling (green arrows, which also covers food and garden waste). From the day before, a row
 turns solid and says "Tonight", then "Today" until noon. A row with no collections is hidden,
 as is the whole tile until the variables are set.
+
+The Bins page (`bindicator` in `KIOSK_PAGES`) has a row for each kind (rubbish, recycling, food,
+garden) with its next date. Under the name is the collection after that ("then 21 Jan"), or the
+usual day ("usually Thu") when a holiday moved this one.
 
 The Warnings page says when the council lists no collections for the address (needs you), when
 part of a page isn't understood (such as a fortnightly collection, which doesn't say which
