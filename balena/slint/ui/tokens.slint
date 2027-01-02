@@ -4,6 +4,8 @@
 
 import "fonts/LondonUnderground-Heavy.ttf";
 import "fonts/Farringdon-Bold.otf";
+import "fonts/Saira-400.ttf";
+import "fonts/Saira-600.ttf";
 
 export global Tokens {
     out property <color> bg: #05070a;
@@ -30,6 +32,17 @@ export global Tokens {
     out property <color> disruption: #ffe500;
     out property <color> on-disruption: #03071c;
 
+    // Porsche's look, for the Taycan: the Porsche Design System v4 dark colours
+    // (designsystem.porsche.com/v4/tokens/color), its alpha greys flattened on the
+    // surface. Its Porsche Next font is only licensed for Porsche's own software, so
+    // Saira stands in.
+    out property <string> porsche-font: "Saira";
+    out property <color> porsche-surface: #19191a;
+    out property <color> porsche-primary: #fafbff;
+    out property <color> porsche-contrast-high: #adadae;
+    out property <color> porsche-success: #10c47f;
+    out property <color> porsche-warning: #f4882a;
+
     out property <length> title-size: 20px;
     out property <length> small-size: 20px;
     out property <length> body-size: 24px;
@@ -44,6 +57,14 @@ export global Tokens {
         if tone == 3 { return muted; }
         if tone == 4 { return bad; }
         return fg;
+    }
+
+    /// The same tones in Porsche's colours.
+    public pure function porsche-tone(tone: int) -> color {
+        if tone == 1 { return porsche-success; }
+        if tone == 2 { return porsche-warning; }
+        if tone == 3 { return porsche-contrast-high; }
+        return porsche-primary;
     }
 }
 
