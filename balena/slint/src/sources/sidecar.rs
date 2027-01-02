@@ -1,11 +1,15 @@
-//! The data sidecar (balena/data) on 127.0.0.1:8081: /porsche, /homeassistant and /health.
+//! The data sidecar (balena/data) on 127.0.0.1:8081: /bindicator, /porsche, /homeassistant and /health.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 
 use super::Sources;
 
 impl Sources {
+    pub fn bindicator(&self) -> Result<Bindicator, String> {
+        self.get(&format!("{}/bindicator", self.sidecar), &[])
+    }
+
     pub fn porsche(&self) -> Result<Porsche, String> {
         self.get(&format!("{}/porsche", self.sidecar), &[])
     }
@@ -22,6 +26,21 @@ impl Sources {
     pub fn sidecar_file(&self, path: &str) -> Result<Vec<u8>, String> {
         self.get_bytes(&format!("{}{path}", self.sidecar))
     }
+}
+
+/// /bindicator (data/src/bindicator.rs).
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Bindicator {
+    /// Soonest first, from yesterday.
+    pub collections: Vec<BinCollection>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct BinCollection {
+    pub date: NaiveDate,
+    /// "Rubbish", "Recycling", "Food", "Garden".
+    pub kinds: Vec<String>,
 }
 
 /// /porsche (data/src/porsche.rs).

@@ -1,8 +1,8 @@
 // Home: clock and weather in the cap, the southbound 153 on an LED board over the
-// Victoria and Piccadilly statuses in their line colours, Taycan battery below. No date, no ring; the clock isn't a hero.
+// Victoria and Piccadilly statuses in their line colours, Taycan battery and the next bin day below. No date, no ring; the clock isn't a hero.
 
-import { Tokens, Cell, BusSign, LineStatus, WeatherCap, WarnChip } from "../tokens.slint";
-import { Page, Hero, PairRow, PorscheCell, BusBoard, LineBlock, WeatherIcon } from "../cells.slint";
+import { Tokens, Cell, BinSign, BusSign, LineStatus, WeatherCap, WarnChip } from "../tokens.slint";
+import { Page, Hero, PairRow, PorscheCell, Bindicator, BusBoard, LineBlock, WeatherIcon } from "../cells.slint";
 
 export component HomePage inherits Page {
     in property <string> clock;
@@ -10,6 +10,7 @@ export component HomePage inherits Page {
     in property <BusSign> bus;
     in property <[LineStatus]> tube;
     in property <Cell> taycan;
+    in property <BinSign> bins;
     in property <WarnChip> chip;
     /// The chip opens the Warnings page.
     callback chip-tapped();
@@ -66,6 +67,7 @@ export component HomePage inherits Page {
 
     PairRow {
         PorscheCell { cell: taycan; }
+        if bins.when != "" : Bindicator { sign: bins; }
     }
 
     // The warning chip in the caption, while there are issues: solid for needs

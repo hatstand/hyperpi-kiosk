@@ -2,6 +2,7 @@
 //! formatting rules, ported. Pure functions of the readings, the settings and
 //! the time, so they're tested without a screen. The UI only lays them out.
 
+pub mod bindicator;
 pub mod bus;
 pub mod chargers;
 pub mod energy;
@@ -11,11 +12,11 @@ pub mod warnings;
 pub mod weather;
 pub mod zones;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 
 use crate::config::Config;
 use crate::health::SourceHealth;
-use crate::sources::sidecar::{HomeAssistant, Porsche};
+use crate::sources::sidecar::{Bindicator, HomeAssistant, Porsche};
 
 /// Everything the poller has read.
 #[derive(Default)]
@@ -26,6 +27,8 @@ pub struct Readings {
     /// None until the first answer; Err when the sidecar is unreachable.
     pub porsche: Option<Result<Porsche, ()>>,
     pub home_assistant: Option<Result<HomeAssistant, ()>>,
+    /// The last good answer; a failed poll keeps it, since bin days rarely change.
+    pub bindicator: Option<Bindicator>,
     /// The Taycan's picture, once fetched for the path /porsche names.
     pub picture: Option<taycan::Picture>,
     pub chargers: chargers::Chargers,
@@ -57,6 +60,7 @@ pub struct Home {
     /// One per tube::HOME_LINES.
     pub tube: Vec<tube::Status>,
     pub taycan: Cell,
+    pub bins: bindicator::Bins,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -102,6 +106,7 @@ pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
                 .map(|l| tube::status(&r.tube, l))
                 .collect(),
             taycan: taycan::pair(r.porsche.as_ref()),
+            bins: bindicator::bins(r.bindicator.as_ref(), now.with_timezone(&Local)),
         },
         travel: Travel {
             bus: [bus::sign(&r.bus, 0, now), bus::sign(&r.bus, 1, now)],

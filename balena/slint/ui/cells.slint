@@ -1,6 +1,6 @@
 // Shared pieces: the page box, cap title, cells, route badge, line bar, weather icon.
 
-import { Tokens, Cell, BusSign, LineStatus } from "tokens.slint";
+import { Tokens, Cell, BinSign, BusSign, LineStatus } from "tokens.slint";
 
 /// One 480x480 page; zones sit at the design system's positions inside it.
 export component Page inherits Rectangle {
@@ -169,6 +169,38 @@ export component PorscheCell inherits Rectangle {
         // Words ("Offline") need more room than numbers.
         size: cell.unit == "" ? 28px : 38px;
         unit-size: 22px;
+    }
+}
+
+/// The next bin collection in a pair cell, which turns solid and light when it's
+/// time to put them out. Not amber: that's for warnings.
+export component Bindicator inherits Rectangle {
+    in property <BinSign> sign;
+    width: 140px;
+    height: 84px;
+    background: sign.lit ? Tokens.fg : Tokens.cell-bg;
+    border-radius: Tokens.cell-radius;
+    Text {
+        x: 12px;
+        y: 8px;
+        width: parent.width - 24px;
+        text: sign.label;
+        color: sign.lit ? Tokens.cell-bg : Tokens.muted;
+        font-size: Tokens.small-size;
+        overflow: elide;
+    }
+    Text {
+        x: 12px;
+        y: 34px;
+        width: parent.width - 24px;
+        height: 44px;
+        text: sign.when;
+        color: sign.lit ? Tokens.cell-bg : Tokens.fg;
+        // "Tonight" and "14 Jan" need more room than "Fri".
+        font-size: sign.when.character-count > 3 ? 26px : Tokens.value-size;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
     }
 }
 

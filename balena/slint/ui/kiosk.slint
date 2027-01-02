@@ -3,7 +3,7 @@
 // at slot -1, off the strip. Rust (src/ui.rs) fills in every page's data and the
 // slots; this file lays them out and handles the swipe and the ring.
 
-import { Tokens, Cell, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
+import { Tokens, Cell, BinSign, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
 import { HomePage } from "pages/home.slint";
 import { TravelPage } from "pages/travel.slint";
 import { TubePage } from "pages/tube.slint";
@@ -13,7 +13,7 @@ import { HeatingPage } from "pages/heating.slint";
 import { EnergyPage } from "pages/energy.slint";
 import { WarningsPage } from "pages/warnings.slint";
 
-export { Tokens, Cell, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
+export { Tokens, Cell, BinSign, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
 
 export component Kiosk inherits Window {
     width: 480px;
@@ -28,6 +28,7 @@ export component Kiosk inherits Window {
     in property <BusSign> home-bus;
     in property <[LineStatus]> home-tube;
     in property <Cell> home-taycan;
+    in property <BinSign> home-bins;
     in property <BusSign> travel-bus-a;
     in property <BusSign> travel-bus-b;
     in property <[LineStatus]> travel-tube;
@@ -164,6 +165,7 @@ export component Kiosk inherits Window {
                 bus: root.home-bus;
                 tube: root.home-tube;
                 taycan: root.home-taycan;
+                bins: root.home-bins;
                 chip: root.home-chip;
                 chip-tapped => {
                     root.touched();

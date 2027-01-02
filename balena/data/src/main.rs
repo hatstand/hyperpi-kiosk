@@ -25,6 +25,7 @@
 //! must keep across restarts (such as a rotated token) goes in
 //! `provider::data_dir`, on the `data` volume.
 
+mod bindicator;
 mod health;
 mod homeassistant;
 mod http;
@@ -308,6 +309,10 @@ fn configured_providers() -> Vec<Arc<dyn Provider>> {
         Ok(None) => log(&format!("{name}: not configured, skipping")),
         Err(e) => log(&format!("{name}: failed to start ({e})")),
     };
+    add(
+        "bindicator",
+        Ok(bindicator::create().map(|p| Arc::new(p) as Arc<dyn Provider>)),
+    );
     add(
         "homeassistant",
         Ok(homeassistant::create().map(|p| Arc::new(p) as Arc<dyn Provider>)),

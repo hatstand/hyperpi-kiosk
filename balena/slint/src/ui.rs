@@ -89,6 +89,11 @@ pub fn apply(ui: &Kiosk, v: &View, pages: &[Page]) {
     ui.set_home_bus(bus_sign(&v.home.bus));
     ui.set_home_tube(list(v.home.tube.iter().map(line_status).collect()));
     ui.set_home_taycan(cell(&v.home.taycan));
+    ui.set_home_bins(BinSign {
+        label: s(&v.home.bins.label),
+        when: s(&v.home.bins.when),
+        lit: v.home.bins.lit,
+    });
 
     ui.set_travel_bus_a(bus_sign(&v.travel.bus[0]));
     ui.set_travel_bus_b(bus_sign(&v.travel.bus[1]));
