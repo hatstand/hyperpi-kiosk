@@ -1,11 +1,11 @@
 //! Readings for --screenshot: a weekday evening with one tube line delayed. The
 //! same data as the browser comparison renders, so the two can sit side by side.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Local, TimeDelta, Utc};
 
 use crate::health::{Auth, Fix, Issue, Severity, SourceHealth};
 use crate::sources::sidecar::Zone;
-use crate::sources::sidecar::{HomeAssistant, Porsche};
+use crate::sources::sidecar::{BinCollection, Bindicator, HomeAssistant, Porsche};
 use crate::sources::tfl::{Arrival, Line, LineStatus};
 use crate::sources::weather::{Current, Daily, Forecast, Hourly};
 use crate::view::bus::Arrivals;
@@ -170,6 +170,13 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
             ],
             ..HomeAssistant::default()
         })),
+        // The evening before a collection, when the cell is lit.
+        bindicator: Some(Bindicator {
+            collections: vec![BinCollection {
+                date: (now.with_timezone(&Local) + TimeDelta::days(1)).date_naive(),
+                kinds: vec!["Food".into(), "Rubbish".into()],
+            }],
+        }),
         picture: None,
         chargers: Chargers {
             sites: vec![Site {

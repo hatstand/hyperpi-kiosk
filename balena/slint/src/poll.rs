@@ -24,6 +24,10 @@ const PORSCHE_EVERY: Duration = Duration::from_secs(60);
 const PICTURE_RETRY: Duration = Duration::from_secs(3600);
 /// OEVM detail files change once a day.
 const OEVM_DETAIL_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Local and cheap; the sidecar asks the council twice a day.
+const BINDICATOR_EVERY: Duration = Duration::from_secs(5 * 60);
+/// Until the first answer, as at startup.
+const BINDICATOR_RETRY: Duration = Duration::from_secs(30);
 const HOME_ASSISTANT_EVERY: Duration = Duration::from_secs(30);
 /// The sidecar's /health; also tells us when the sidecar itself is down.
 const HEALTH_EVERY: Duration = Duration::from_secs(30);
@@ -62,6 +66,7 @@ struct Tasks {
     departures: Task,
     weather: Task,
     porsche: Task,
+    bindicator: Task,
     chargers: Task,
     home_assistant: Task,
     health: Task,
@@ -77,6 +82,7 @@ impl Tasks {
             departures: Task::new(any(&[Page::Tube])),
             weather: Task::new(any(&[Page::Home, Page::Weather])),
             porsche: Task::new(any(&[Page::Home, Page::Garage])),
+            bindicator: Task::new(any(&[Page::Home])),
             chargers: Task::new(any(&[Page::Garage]) && c.ev_sites.is_some()),
             home_assistant: Task::new(any(&[Page::Energy, Page::Heating])),
             health: Task::new(c.shows(Page::Warnings)),
@@ -91,6 +97,7 @@ impl Tasks {
             &self.departures,
             &self.weather,
             &self.porsche,
+            &self.bindicator,
             &self.chargers,
             &self.home_assistant,
             &self.health,
@@ -159,6 +166,22 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
                 poll_picture(&sources, &mut r, &mut picture_failed);
             }
             tasks.porsche.again(t, PORSCHE_EVERY);
+        }
+        if tasks.bindicator.ready(t) {
+            match sources.bindicator() {
+                // Nothing yet, or no longer: the Warnings page says why.
+                Ok(b) if b.collections.is_empty() => {}
+                Ok(b) => r.bindicator = Some(b),
+                // Not set up; the cell stays hidden.
+                Err(e) if e == "HTTP 404" => {}
+                Err(e) => log(&format!("bindicator: {e}")),
+            }
+            let wait = if r.bindicator.is_some() {
+                BINDICATOR_EVERY
+            } else {
+                BINDICATOR_RETRY
+            };
+            tasks.bindicator.again(t, wait);
         }
         if tasks.chargers.ready(t) {
             let failed = oevm.poll(&sources, config, &mut r.chargers);

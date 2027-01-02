@@ -226,6 +226,29 @@ Only the selected Tag Manager's tags are returned. If the token stops working, t
 becomes `login_needed`; run `kiosk-creds login wirelesstag` again. No dashboard page shows these
 readings any more (Heating uses Home Assistant zones).
 
+### Bin days: the Bindicator (`bindicator`)
+
+Reads when Islington Council next collects the bins at one address, from the pages a resident
+would use: `islington.gov.uk/your-area` for the usual weekdays, and the Christmas and bank
+holiday pages for the days that replace them. It asks the council twice a day and keeps the
+last answer for three days if the site is down. Only Islington is supported.
+
+Set both on the `browser` service in balena. They identify a home, so keep them out of this
+repo:
+
+| Variable | Value |
+|---|---|
+| `BINDICATOR_POSTCODE` | The home's postcode |
+| `BINDICATOR_UPRN` | Its Unique Property Reference Number: look the address up at <https://www.islington.gov.uk/your-area> and copy `Uprn=` from the result's web address |
+
+Home shows the next collection beside the Taycan: "Bins" and a weekday, or the kind
+("Recycling") when only one is collected. From the day before, the cell turns solid and says
+"Tonight", then "Today" until noon. It's hidden until the variables are set.
+
+The Warnings page says when the council lists no collections for the address (needs you), when
+part of a page isn't understood (such as a fortnightly collection, which doesn't say which
+week), and when there is no Christmas table from 18 December to 5 January.
+
 ### Mill heaters (`mill`)
 
 Reads Mill Gen 3/4 panel heaters over their local HTTP API (`GET /control-status`, no login)

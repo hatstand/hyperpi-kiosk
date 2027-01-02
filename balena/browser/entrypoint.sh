@@ -90,7 +90,7 @@ udevadm settle --timeout=10
 
 # The UI doesn't need the data sidecar's credentials in its environment. It reads
 # the KIOSK_* variables (balena fleet or device variables) itself.
-secrets=$(env | sed -n 's/^\(\(PORSCHE\|WIRELESSTAG\|TAILSCALE\|HA\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
+secrets=$(env | sed -n 's/^\(\(BINDICATOR\|PORSCHE\|WIRELESSTAG\|TAILSCALE\|HA\)_[A-Za-z0-9_]*\)=.*/-u \1/p')
 
 echo "kiosk: starting the dashboard"
 # shellcheck disable=SC2086 # $secrets is a list of -u NAME arguments

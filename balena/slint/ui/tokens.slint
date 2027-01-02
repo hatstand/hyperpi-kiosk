@@ -99,6 +99,14 @@ export struct BusSign {
     stop: string,
 }
 
+/// The Bindicator: "Bins" over "Fri", or lit with "Tonight" when they go out.
+export struct BinSign {
+    label: string,
+    /// "" hides the cell.
+    when: string,
+    lit: bool,
+}
+
 export struct WeatherCap {
     /// SVG path data on a 24x24 grid; "" before the first forecast.
     icon: string,
