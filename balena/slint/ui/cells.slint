@@ -1,6 +1,6 @@
 // Shared pieces: the page box, cap title, cells, route badge, line bar, weather icon.
 
-import { Tokens, Cell } from "tokens.slint";
+import { Tokens, Cell, BusSign, LineStatus } from "tokens.slint";
 
 /// One 480x480 page; zones sit at the design system's positions inside it.
 export component Page inherits Rectangle {
@@ -43,16 +43,6 @@ export component Hero inherits Rectangle {
     height: tall ? 280px : 164px;
 }
 
-/// TfL line colour bar; Northern (black) gets an outline so it shows on black.
-export component LineBar inherits Rectangle {
-    in property <color> line;
-    width: 6px;
-    height: 20px;
-    background: line;
-    border-width: line == #000000 ? 2px : 0;
-    border-color: Tokens.secondary;
-}
-
 /// A value with a smaller muted unit sitting on its baseline.
 export component Value inherits HorizontalLayout {
     in property <string> value;
@@ -86,8 +76,6 @@ export component Value inherits HorizontalLayout {
 export component PairCell inherits Rectangle {
     in property <Cell> cell;
     in property <length> value-size: Tokens.value-size;
-    /// Value straight under the label (tube status words) rather than at the bottom.
-    in property <bool> value-top: false;
     in property <color> bg: Tokens.cell-bg;
     width: 140px;
     height: 84px;
@@ -98,22 +86,13 @@ export component PairCell inherits Rectangle {
         padding-right: 12px;
         padding-top: 6px;
         padding-bottom: 6px;
-        alignment: value-top ? start : space-between;
-        spacing: value-top ? 4px : 0;
-        HorizontalLayout {
-            spacing: 8px;
-            if cell.bar.alpha > 0 : VerticalLayout {
-                alignment: center;
-                LineBar { line: cell.bar; }
-            }
-            Text {
-                text: cell.label;
-                color: cell.label-tone == 0 ? Tokens.muted : Tokens.tone-color(cell.label-tone);
-                font-weight: cell.label-tone == 1 ? 700 : 400;
-                font-size: Tokens.small-size;
-                overflow: elide;
-                vertical-alignment: center;
-            }
+        alignment: space-between;
+        Text {
+            text: cell.label;
+            color: cell.label-tone == 0 ? Tokens.muted : Tokens.tone-color(cell.label-tone);
+            font-weight: cell.label-tone == 1 ? 700 : 400;
+            font-size: Tokens.small-size;
+            overflow: elide;
         }
         Value {
             value: cell.value;
@@ -133,16 +112,114 @@ export component PairRow inherits HorizontalLayout {
     spacing: 8px;
 }
 
-export component RouteBadge inherits Rectangle {
-    background: Tokens.bus-red;
-    border-radius: 3px;
-    width: badge.preferred-width + 12px;
-    height: badge.preferred-height + 2px;
-    badge := Text {
-        text: "153";
-        color: Tokens.on-bus-red;
-        font-size: 20px;
-        font-weight: 700;
+/// Text on an LED board; lit is dark on a solid amber block.
+component Led inherits Rectangle {
+    in property <string> text;
+    in property <length> size: 28px;
+    in property <bool> lit;
+    background: lit ? Tokens.led : transparent;
+    min-width: label.min-width + (lit ? 12px : 0px);
+    preferred-width: label.preferred-width + (lit ? 12px : 0px);
+    height: size + (lit ? 4px : 0px);
+    label := Text {
+        x: lit ? 6px : 0px;
+        width: parent.width - (lit ? 12px : 0px);
+        height: parent.height;
+        text: root.text;
+        color: lit ? Tokens.led-board : Tokens.led;
+        font-family: Tokens.led-font;
+        font-size: size;
+        font-weight: 900;
+        vertical-alignment: center;
+        overflow: clip;
+    }
+}
+
+/// The 153 on a bus stop's LED board: route and destination over the buses after
+/// next, with the next one big on the right.
+export component BusBoard inherits Rectangle {
+    in property <BusSign> sign;
+    /// Name the stop to use while the usual one is closed.
+    in property <bool> show-stop;
+    property <bool> has-stop: show-stop && sign.stop != "";
+    height: 78px;
+    background: Tokens.led-board;
+    border-width: 3px;
+    border-color: Tokens.led-case;
+    border-radius: 4px;
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        spacing: 4px;
+        VerticalLayout {
+            alignment: center;
+            spacing: has-stop ? 1px : 8px;
+            Led { text: "153 " + sign.to; size: has-stop ? 22px : 28px; }
+            HorizontalLayout {
+                alignment: start;
+                Led { text: sign.sub; lit: sign.sub-warn; size: has-stop ? 20px : sign.sub-warn ? 26px : 28px; }
+            }
+            if has-stop : HorizontalLayout {
+                alignment: start;
+                Led { text: sign.stop; lit: true; size: 20px; }
+            }
+        }
+        if sign.first != "" : HorizontalLayout {
+            spacing: 5px;
+            alignment: end;
+            horizontal-stretch: 0;
+            VerticalLayout {
+                alignment: center;
+                Led { text: sign.first; size: 48px; }
+            }
+            if sign.first != "due" : VerticalLayout {
+                alignment: center;
+                padding-top: 16px;
+                Led { text: "min"; size: 26px; }
+            }
+        }
+    }
+}
+
+/// Text on a tube block, in the Johnston lookalike.
+export component SignText inherits Text {
+    font-family: Tokens.sign-font;
+    font-weight: 700;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+/// A tube line's status as a block in its colour, as on TfL's status boards: the
+/// bottom half turns yellow for disruption, and grey when closed or unknown.
+export component LineBlock inherits Rectangle {
+    in property <LineStatus> line;
+    in property <length> name-size: 26px;
+    in property <length> status-size: 24px;
+    height: 80px;
+    background: line.line;
+    // Northern is black, as is the screen.
+    border-width: line.line == #000000 ? 2px : 0;
+    border-color: Tokens.secondary;
+    Rectangle {
+        y: parent.height / 2;
+        height: parent.height / 2;
+        background: line.tone == 2 ? Tokens.disruption : line.tone == 3 ? Tokens.dot-off : transparent;
+    }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        SignText {
+            height: 50%;
+            text: line.name;
+            color: line.on-line;
+            font-size: name-size;
+        }
+        SignText {
+            height: 50%;
+            text: line.status;
+            color: line.tone == 2 ? Tokens.on-disruption : line.tone == 3 ? #fff : line.on-line;
+            font-size: status-size;
+        }
     }
 }
 

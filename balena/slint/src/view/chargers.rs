@@ -259,7 +259,6 @@ pub fn cell(c: &Chargers, now: DateTime<Utc>) -> Cell {
         value: free.to_string(),
         unit: "free".into(),
         tone: NORMAL,
-        bar: None,
     }
 }
 

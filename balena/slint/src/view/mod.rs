@@ -47,25 +47,23 @@ pub struct Cell {
     pub value: String,
     pub unit: String,
     pub tone: i32,
-    /// Tube line bar, 0xRRGGBB.
-    pub bar: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Home {
     pub weather: weather::Cap,
     /// Southbound only.
-    pub bus: bus::HomeDir,
-    /// One cell per tube::HOME_LINES.
-    pub tube: Vec<Cell>,
+    pub bus: bus::Sign,
+    /// One per tube::HOME_LINES.
+    pub tube: Vec<tube::Status>,
     pub taycan: Cell,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Travel {
-    pub bus: [bus::DetailDir; 2],
-    /// One cell per line for the first two of KIOSK_TUBE_LINES.
-    pub tube: Vec<Cell>,
+    pub bus: [bus::Sign; 2],
+    /// The first two of KIOSK_TUBE_LINES.
+    pub tube: Vec<tube::Status>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -98,20 +96,20 @@ pub fn view(r: &Readings, c: &Config, now: DateTime<Utc>) -> View {
     View {
         home: Home {
             weather: weather::cap(&r.weather, c.units, now),
-            bus: bus::home(&r.bus, bus::SOUTHBOUND, now),
+            bus: bus::sign(&r.bus, bus::SOUTHBOUND, now),
             tube: tube::HOME_LINES
                 .iter()
-                .map(|l| tube::cell(&r.tube, l))
+                .map(|l| tube::status(&r.tube, l))
                 .collect(),
             taycan: taycan::pair(r.porsche.as_ref()),
         },
         travel: Travel {
-            bus: [bus::detail(&r.bus, 0, now), bus::detail(&r.bus, 1, now)],
+            bus: [bus::sign(&r.bus, 0, now), bus::sign(&r.bus, 1, now)],
             tube: c
                 .tube_lines
                 .iter()
                 .take(2)
-                .map(|l| tube::cell(&r.tube, l))
+                .map(|l| tube::status(&r.tube, l))
                 .collect(),
         },
         tube: tube::departures(&r.tube, now),
