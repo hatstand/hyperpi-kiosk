@@ -83,13 +83,14 @@ cd balena
 balena push <org>/<fleet> --source .
 ```
 
-The dashboard's pages swipe left and right; the dots at the bottom also take a tap.
-`KIOSK_PAGES` picks which pages to show, as a comma-separated list from
-`home,travel,tube,garage,weather,heating,energy` (default all; Warnings always shows while
-there are issues). After `KIOSK_HOME_AFTER_S` seconds without a touch the dashboard returns
-to Home (default 120; `0` turns this off). Travel's two tube cells show the first two lines
-of `KIOSK_TUBE_LINES`; the Tube page shows the next trains from each `KIOSK_TUBE_STOP`
-station, four rows at most.
+The dashboard's pages swipe left and right; the dots at the bottom also take a tap. The
+ring round the screen ([`../firmware/ring`](../firmware/ring)) turns them too, as do the
+Left and Right keys of any USB keyboard. `KIOSK_PAGES` picks which pages to show, as a
+comma-separated list from `home,travel,tube,garage,weather,heating,energy` (default all;
+Warnings always shows while there are issues). After `KIOSK_HOME_AFTER_S` seconds without
+a touch or a turn of the ring the dashboard returns to Home (default 120; `0` turns this
+off). Travel's two tube cells show the first two lines of `KIOSK_TUBE_LINES`; the Tube
+page shows the next trains from each `KIOSK_TUBE_STOP` station, four rows at most.
 
 ### Page settings
 

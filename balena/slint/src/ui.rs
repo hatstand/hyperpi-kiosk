@@ -243,3 +243,54 @@ fn apply_warnings(ui: &Kiosk, w: &view::warnings::Warnings, pages: &[Page]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
+    use slint::{ComponentHandle, PlatformError};
+
+    use super::Kiosk;
+
+    struct Headless(Rc<MinimalSoftwareWindow>);
+
+    impl Platform for Headless {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    /// Key events go in through the window, as the linuxkms backend sends them.
+    #[test]
+    fn the_ring_turns_pages_and_stops_at_the_ends() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window))).unwrap();
+        let ui = Kiosk::new().unwrap();
+        ui.set_count(3);
+        let touches = Rc::new(Cell::new(0));
+        let count = touches.clone();
+        ui.on_touched(move || count.set(count.get() + 1));
+        ui.show().unwrap();
+
+        let click = |key: Key| {
+            let text: slint::SharedString = key.into();
+            let window = ui.window();
+            window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            window.dispatch_event(WindowEvent::KeyReleased { text });
+            ui.get_page()
+        };
+        assert_eq!(click(Key::LeftArrow), 0);
+        assert_eq!(click(Key::RightArrow), 1);
+        assert_eq!(click(Key::RightArrow), 2);
+        assert_eq!(click(Key::RightArrow), 2);
+        assert_eq!(click(Key::LeftArrow), 1);
+        assert_eq!(touches.get(), 5);
+
+        // Other keys do nothing, and don't count as a touch.
+        assert_eq!(click(Key::Return), 1);
+        assert_eq!(touches.get(), 5);
+    }
+}

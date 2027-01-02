@@ -4,7 +4,8 @@
 //! A worker thread (poll.rs) polls TfL, Open-Meteo and the data sidecar and
 //! hands the formatted view (view/) to the UI thread whenever it changes; the
 //! UI thread only lays it out (ui/*.slint). Timers on the UI thread drive the
-//! clock and the return to Home after KIOSK_HOME_AFTER_S without a touch.
+//! clock and the return to Home after KIOSK_HOME_AFTER_S without a touch or a turn of
+//! the ring.
 //!
 //! ```text
 //! kiosk-slint                                # run on the screen (linuxkms on the Pi)
@@ -75,7 +76,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let clock = slint::Timer::default();
     clock.start(slint::TimerMode::Repeated, Duration::from_secs(1), tick);
 
-    // Back to Home after KIOSK_HOME_AFTER_S without a touch.
+    // Back to Home after KIOSK_HOME_AFTER_S without a touch or a turn of the ring.
     let last_touch = Rc::new(Cell::new(Instant::now()));
     let touched = last_touch.clone();
     ui.on_touched(move || touched.set(Instant::now()));
