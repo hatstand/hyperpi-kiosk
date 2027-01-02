@@ -73,7 +73,6 @@ pub fn pair(p: Option<&Result<Porsche, ()>>) -> Cell {
                 value: format!("{pct:.0}"),
                 unit: "%".into(),
                 tone: if pct <= LOW_PERCENT { WARN } else { NORMAL },
-                bar: None,
             },
             ("starting", _) => problem("…"),
             ("login_needed", _) => problem("Login"),

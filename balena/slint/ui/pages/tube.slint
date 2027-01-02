@@ -1,74 +1,56 @@
-// Tube: next trains from each KIOSK_TUBE_STOP station in the tall hero, one 64px
-// row per station + line + direction, four at most. Direction over station on the
-// left, the next train big on the right with the one after it underneath.
+// Tube: next trains from each KIOSK_TUBE_STOP station in the tall hero, one block
+// per station + line + direction in the line's colour, four at most. Where the next
+// train goes over the one after it on the left, its minutes big on the right.
 
 import { Tokens, Departure } from "../tokens.slint";
-import { Page, Cap, Hero, LineBar, Value, Message } from "../cells.slint";
+import { Page, Hero, Message, SignText } from "../cells.slint";
 
 component Row inherits Rectangle {
     in property <Departure> d;
-    in property <bool> last;
     height: 64px;
+    background: d.line;
+    // Northern is black, as is the screen.
+    border-width: d.line == #000000 ? 2px : 0;
+    border-color: Tokens.secondary;
     HorizontalLayout {
-        spacing: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
         VerticalLayout {
             alignment: center;
-            LineBar { line: d.bar; height: 48px; }
+            SignText { text: d.to; color: d.on-line; font-size: 26px; }
+            SignText { text: d.sub; color: d.on-line; font-size: Tokens.small-size; }
         }
-        VerticalLayout {
-            alignment: center;
-            Text {
-                text: d.dir;
-                color: Tokens.fg;
-                font-size: Tokens.body-size;
-                font-weight: 700;
-                overflow: elide;
-            }
-            Text {
-                text: d.station;
-                color: Tokens.muted;
-                font-size: Tokens.small-size;
-                overflow: elide;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
+        HorizontalLayout {
+            alignment: end;
+            spacing: 5px;
             horizontal-stretch: 0;
-            HorizontalLayout {
-                alignment: end;
-                if d.next == "due" : Text {
-                    text: "due";
-                    color: Tokens.ok;
-                    font-size: Tokens.value-size;
-                    font-weight: 700;
-                }
-                if d.next != "due" && d.next != "" : Value {
-                    value: d.next;
-                    unit: " min";
-                    lift: 4px;
-                }
-            }
-            if d.then != "" : Text {
-                text: d.then;
-                color: Tokens.muted;
-                font-size: Tokens.small-size;
-                horizontal-alignment: right;
+            SignText { text: d.next; color: d.on-line; font-size: 44px; overflow: clip; }
+            if d.next != "due" && d.next != "" : VerticalLayout {
+                alignment: center;
+                padding-top: 14px;
+                SignText { text: "min"; color: d.on-line; font-size: Tokens.body-size; overflow: clip; }
             }
         }
-    }
-    if !last : Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Tokens.divider;
     }
 }
 
 export component TubePage inherits Page {
+    in property <string> title;
     in property <[Departure]> rows;
     in property <string> msg;
     in property <string> stale;
 
-    Cap { title: "TUBE"; }
+    SignText {
+        x: 90px;
+        y: 76px;
+        width: 300px;
+        height: 48px;
+        text: title;
+        color: Tokens.fg;
+        font-size: 26px;
+        horizontal-alignment: center;
+    }
     Hero {
         tall: true;
         if msg != "" : Message {
@@ -77,11 +59,10 @@ export component TubePage inherits Page {
             text: msg;
         }
         VerticalLayout {
+            padding-top: 4px;
+            spacing: 4px;
             alignment: start;
-            for d[i] in rows : Row {
-                d: d;
-                last: i == rows.length - 1;
-            }
+            for d in rows : Row { d: d; }
             if stale != "" : Text {
                 text: stale;
                 color: Tokens.warn;

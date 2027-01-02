@@ -1,72 +1,14 @@
-// Home: clock and weather in the cap, the southbound 153 over the Victoria and
-// Piccadilly statuses in the hero, Taycan battery below. No date, no ring; the clock isn't a hero.
+// Home: clock and weather in the cap, the southbound 153 on an LED board over the
+// Victoria and Piccadilly statuses in their line colours, Taycan battery below. No date, no ring; the clock isn't a hero.
 
-import { Tokens, Cell, BusDir, WeatherCap, WarnChip } from "../tokens.slint";
-import { Page, Hero, PairRow, PairCell, RouteBadge, WeatherIcon } from "../cells.slint";
-
-/// The 153: route and destination over "then …", next bus big on the right.
-component BusCell inherits Rectangle {
-    in property <BusDir> dir;
-    height: 72px;
-    background: Tokens.cell-bg;
-    border-radius: Tokens.cell-radius;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 8px;
-        VerticalLayout {
-            alignment: center;
-            spacing: 4px;
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                RouteBadge { }
-                Text {
-                    text: dir.to;
-                    color: Tokens.fg;
-                    // Any bigger and "Liverpool St" is cut short beside "due" or "12 min".
-                    font-size: 20px;
-                    font-weight: 700;
-                    overflow: elide;
-                    vertical-alignment: center;
-                }
-            }
-            Text {
-                text: dir.sub;
-                color: dir.sub-warn ? Tokens.warn : Tokens.secondary;
-                font-size: Tokens.small-size;
-                overflow: elide;
-            }
-        }
-        if dir.first != "" : HorizontalLayout {
-            spacing: 2px;
-            alignment: end;
-            horizontal-stretch: 0;
-            Text {
-                text: dir.first;
-                color: dir.first == "due" ? Tokens.ok : Tokens.fg;
-                font-size: Tokens.big-size;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            if dir.first != "due" : VerticalLayout {
-                alignment: center;
-                padding-top: 22px;
-                Text {
-                    text: "min";
-                    color: Tokens.muted;
-                    font-size: Tokens.small-size;
-                }
-            }
-        }
-    }
-}
+import { Tokens, Cell, BusSign, LineStatus, WeatherCap, WarnChip } from "../tokens.slint";
+import { Page, Hero, PairRow, PairCell, BusBoard, LineBlock, WeatherIcon } from "../cells.slint";
 
 export component HomePage inherits Page {
     in property <string> clock;
     in property <WeatherCap> weather;
-    in property <BusDir> bus;
-    in property <[Cell]> tube;
+    in property <BusSign> bus;
+    in property <[LineStatus]> tube;
     in property <Cell> taycan;
     in property <WarnChip> chip;
     /// The chip opens the Warnings page.
@@ -113,11 +55,11 @@ export component HomePage inherits Page {
 
     Hero {
         VerticalLayout {
-            spacing: 8px;
-            BusCell { dir: bus; }
+            spacing: 6px;
+            BusBoard { sign: bus; }
             HorizontalLayout {
-                spacing: 8px;
-                for c in tube : PairCell { width: 172px; cell: c; value-size: 30px; value-top: true; }
+                spacing: 4px;
+                for l in tube : LineBlock { width: 174px; line: l; }
             }
         }
     }

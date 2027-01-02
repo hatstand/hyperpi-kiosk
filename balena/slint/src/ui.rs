@@ -4,7 +4,7 @@
 use slint::{Color, Image, ModelRc, SharedString, VecModel};
 
 use crate::config::Page;
-use crate::view::{self, View, taycan};
+use crate::view::{self, View, taycan, tube};
 
 slint::include_modules!();
 
@@ -28,27 +28,26 @@ fn cell(c: &view::Cell) -> Cell {
         value: s(&c.value),
         unit: s(&c.unit),
         tone: c.tone,
-        bar: c.bar.map_or(Color::from_argb_u8(0, 0, 0, 0), rgb),
     }
 }
 
-fn home_dir(d: &view::bus::HomeDir) -> BusDir {
-    BusDir {
+fn bus_sign(d: &view::bus::Sign) -> BusSign {
+    BusSign {
         to: s(&d.to),
         sub: s(&d.sub),
         sub_warn: d.sub_warn,
         first: s(&d.first),
+        stop: s(&d.stop),
     }
 }
 
-fn detail_dir(d: &view::bus::DetailDir) -> BusDetail {
-    BusDetail {
-        to: s(&d.to),
-        first: s(&d.first),
-        later: list(d.later.iter().map(|t| s(t)).collect()),
-        none: s(&d.none),
-        sub: s(&d.sub),
-        sub_warn: s(&d.sub_warn),
+fn line_status(l: &tube::Status) -> LineStatus {
+    LineStatus {
+        name: s(&l.name),
+        status: s(&l.text),
+        tone: l.tone,
+        line: rgb(l.colour),
+        on_line: rgb(tube::text_on(l.colour)),
     }
 }
 
@@ -87,24 +86,25 @@ pub fn apply(ui: &Kiosk, v: &View, pages: &[Page]) {
         temp: s(&v.home.weather.temp),
         stale: v.home.weather.stale,
     });
-    ui.set_home_bus(home_dir(&v.home.bus));
-    ui.set_home_tube(list(v.home.tube.iter().map(cell).collect()));
+    ui.set_home_bus(bus_sign(&v.home.bus));
+    ui.set_home_tube(list(v.home.tube.iter().map(line_status).collect()));
     ui.set_home_taycan(cell(&v.home.taycan));
 
-    ui.set_travel_bus_a(detail_dir(&v.travel.bus[0]));
-    ui.set_travel_bus_b(detail_dir(&v.travel.bus[1]));
-    ui.set_travel_tube(list(v.travel.tube.iter().map(cell).collect()));
+    ui.set_travel_bus_a(bus_sign(&v.travel.bus[0]));
+    ui.set_travel_bus_b(bus_sign(&v.travel.bus[1]));
+    ui.set_travel_tube(list(v.travel.tube.iter().map(line_status).collect()));
 
+    ui.set_tube_title(s(&v.tube.title));
     ui.set_tube_rows(list(
         v.tube
             .rows
             .iter()
             .map(|d| Departure {
-                bar: rgb(d.bar),
-                dir: s(&d.dir),
-                station: s(&d.station),
+                line: rgb(d.colour),
+                on_line: rgb(tube::text_on(d.colour)),
+                to: s(&d.to),
+                sub: s(&d.sub),
                 next: s(&d.next),
-                then: s(&d.then),
             })
             .collect(),
     ));

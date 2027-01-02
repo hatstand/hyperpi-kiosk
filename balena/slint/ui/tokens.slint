@@ -2,6 +2,9 @@
 // and the data structs Rust fills in (src/ui.rs). The 2.1" round screen must
 // read at a glance from about 1 m: nothing under 20px, one dominant value per tile.
 
+import "fonts/LondonUnderground-Heavy.ttf";
+import "fonts/Farringdon-Bold.otf";
+
 export global Tokens {
     out property <color> bg: #05070a;
     out property <color> fg: #eef2f5;
@@ -12,11 +15,20 @@ export global Tokens {
     out property <color> warn: #f2b84b; // warnings only: delays, low battery, stale data
     out property <color> bad: #ff7a6b; // "needs you": text and solid dot
     out property <color> bad-bg: #2a1513;
-    out property <color> bus-red: #e1251b; // route badges only
-    out property <color> on-bus-red: #fff;
     out property <color> dot-off: #55606b;
     out property <color> rain: #3a9bdc;
     out property <color> divider: #222a33;
+
+    // TfL's look, for the bus and tube tiles: amber LED boards for buses, and
+    // solid line-colour blocks for the tube with its yellow for disruption.
+    out property <string> led-font: "London Underground";
+    out property <color> led: #ffb21a;
+    out property <color> led-board: #0d0c0a;
+    out property <color> led-case: #35312b;
+    // The trailing space is in the font file's own family name.
+    out property <string> sign-font: "Farringdon ";
+    out property <color> disruption: #ffe500;
+    out property <color> on-disruption: #03071c;
 
     out property <length> title-size: 20px;
     out property <length> small-size: 20px;
@@ -42,27 +54,28 @@ export struct Cell {
     value: string,
     unit: string,
     tone: int,
-    /// Tube line colour bar; transparent for none.
-    bar: color,
 }
 
-/// The southbound 153 on Home: route and destination over "then 9, 15 min".
-export struct BusDir {
+/// A tube line's status: its name over "Good service", in its colour.
+export struct LineStatus {
+    name: string,
+    status: string,
+    /// As Tokens.tone-color(): 1 good, 2 disrupted, 3 closed or no data.
+    tone: int,
+    line: color,
+    on-line: color,
+}
+
+/// One 153 direction on an LED board: route and destination over "then 9, 15 min".
+export struct BusSign {
     to: string,
     sub: string,
+    /// Lit as a solid block: the reading is old.
     sub-warn: bool,
     /// "3", "due", or "" for none.
     first: string,
-}
-
-/// One 153 direction on Travel: three times, and the stop when one is closed.
-export struct BusDetail {
-    to: string,
-    first: string,
-    later: [string],
-    none: string,
-    sub: string,
-    sub-warn: string,
+    /// The stop to use while the usual one is closed, or "".
+    stop: string,
 }
 
 export struct WeatherCap {
@@ -89,11 +102,12 @@ export struct WeatherHero {
 }
 
 export struct Departure {
-    bar: color,
-    dir: string,
-    station: string,
+    line: color,
+    on-line: color,
+    to: string,
+    /// "then 7 min", the line's name, or the station when there are several.
+    sub: string,
     next: string,
-    then: string,
 }
 
 /// Each page's position in the strip, -1 when it isn't shown.

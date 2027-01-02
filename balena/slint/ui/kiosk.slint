@@ -3,7 +3,7 @@
 // at slot -1, off the strip. Rust (src/ui.rs) fills in every page's data and the
 // slots; this file lays them out and handles the swipe and the ring.
 
-import { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
+import { Tokens, Cell, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
 import { HomePage } from "pages/home.slint";
 import { TravelPage } from "pages/travel.slint";
 import { TubePage } from "pages/tube.slint";
@@ -13,7 +13,7 @@ import { HeatingPage } from "pages/heating.slint";
 import { EnergyPage } from "pages/energy.slint";
 import { WarningsPage } from "pages/warnings.slint";
 
-export { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
+export { Tokens, Cell, BusSign, LineStatus, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings }
 
 export component Kiosk inherits Window {
     width: 480px;
@@ -25,12 +25,13 @@ export component Kiosk inherits Window {
     // --- Data ---------------------------------------------------------------------
     in property <string> clock;
     in property <WeatherCap> home-weather;
-    in property <BusDir> home-bus;
-    in property <[Cell]> home-tube;
+    in property <BusSign> home-bus;
+    in property <[LineStatus]> home-tube;
     in property <Cell> home-taycan;
-    in property <BusDetail> travel-bus-a;
-    in property <BusDetail> travel-bus-b;
-    in property <[Cell]> travel-tube;
+    in property <BusSign> travel-bus-a;
+    in property <BusSign> travel-bus-b;
+    in property <[LineStatus]> travel-tube;
+    in property <string> tube-title;
     in property <[Departure]> tube-rows;
     in property <string> tube-msg;
     in property <string> tube-stale;
@@ -177,6 +178,7 @@ export component Kiosk inherits Window {
             }
             if root.slots.tube >= 0 : TubePage {
                 x: root.slots.tube * 480px;
+                title: root.tube-title;
                 rows: root.tube-rows;
                 msg: root.tube-msg;
                 stale: root.tube-stale;

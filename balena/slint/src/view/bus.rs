@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
 
 pub const LINE: &str = "153";
 pub const STALE_SECS: i64 = 120;
@@ -18,7 +18,7 @@ pub struct Stop {
 }
 
 pub struct Direction {
-    /// Fits beside the big minutes at 22px.
+    /// Fits beside the big minutes on the LED board.
     pub short: &'static str,
     pub stops: &'static [Stop],
 }
@@ -108,23 +108,25 @@ fn first(m: i64) -> String {
     if m == 0 { "due".into() } else { m.to_string() }
 }
 
-/// Home's hero cell: "then 9, 15 min" under the route, next bus big on the right.
+/// One direction's LED board: the next bus, then the two after it.
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct HomeDir {
+pub struct Sign {
     pub to: String,
+    /// "then 9, 15 min", or what's wrong. The LED font has no "…" or "·".
     pub sub: String,
     pub sub_warn: bool,
     /// "3", "due", or "" for none.
     pub first: String,
+    /// "Westbourne Rd (W)" while the usual stop is closed, else "".
+    pub stop: String,
 }
 
-pub fn home(b: &Bus, dir: usize, now: DateTime<Utc>) -> HomeDir {
+pub fn sign(b: &Bus, dir: usize, now: DateTime<Utc>) -> Sign {
     let mins = b.upcoming(dir, now, 3);
     let stale = b.stale_note(now);
-    let next = mins.as_ref().and_then(|m| m.first().copied());
     let sub = match (&stale, &mins) {
         (Some(s), _) => s.clone(),
-        (None, None) => "loading…".into(),
+        (None, None) => "loading".into(),
         (None, Some(m)) if m.is_empty() => "no buses due".into(),
         (None, Some(m)) if m.len() > 1 => {
             let later: Vec<String> = m[1..].iter().map(i64::to_string).collect();
@@ -132,70 +134,20 @@ pub fn home(b: &Bus, dir: usize, now: DateTime<Utc>) -> HomeDir {
         }
         _ => String::new(),
     };
-    HomeDir {
+    let stop = b.arrivals[dir]
+        .as_ref()
+        .filter(|a| !a.skipped.is_empty())
+        .map(|a| DIRECTIONS[dir].stops[a.stop].name.to_owned())
+        .unwrap_or_default();
+    Sign {
         to: DIRECTIONS[dir].short.into(),
         sub,
         sub_warn: stale.is_some(),
-        first: next.map(first).unwrap_or_default(),
-    }
-}
-
-/// Travel's detail cell: route and destination, three times, and a third line only
-/// when it matters (stale data, or a stop closed).
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct DetailDir {
-    pub to: String,
-    pub first: String,
-    pub later: Vec<String>,
-    /// "loading…" or "no buses due" in place of the times.
-    pub none: String,
-    /// The stop in use, then the warning part in amber ("Ellington St closed to 12 Dec").
-    pub sub: String,
-    pub sub_warn: String,
-}
-
-pub fn detail(b: &Bus, dir: usize, now: DateTime<Utc>) -> DetailDir {
-    let mins = b.upcoming(dir, now, 3);
-    let (first_m, later) = match &mins {
-        Some(m) if !m.is_empty() => (Some(m[0]), m[1..].iter().map(i64::to_string).collect()),
-        _ => (None, vec![]),
-    };
-    let none = match &mins {
-        None => "loading…",
-        Some(m) if m.is_empty() => "no buses due",
-        _ => "",
-    };
-    let (sub, sub_warn) = match (b.stale_note(now), &b.arrivals[dir]) {
-        (Some(s), _) => (String::new(), s),
-        (None, Some(a)) if !a.skipped.is_empty() => {
-            let stops = DIRECTIONS[dir].stops;
-            let skipped = &stops[a.skipped[0]];
-            let until = a.skipped.iter().find_map(|&i| b.closed.get(stops[i].id));
-            let warn = until.map_or_else(String::new, |d| {
-                format!(
-                    "{} closed to {}",
-                    skipped.name,
-                    d.with_timezone(&Local).format("%-d %b")
-                )
-            });
-            (
-                format!(
-                    "{}{}",
-                    stops[a.stop].name,
-                    if warn.is_empty() { "" } else { " · " }
-                ),
-                warn,
-            )
-        }
-        _ => (String::new(), String::new()),
-    };
-    DetailDir {
-        to: DIRECTIONS[dir].short.into(),
-        first: first_m.map(first).unwrap_or_default(),
-        later,
-        none: none.into(),
-        sub,
-        sub_warn,
+        first: mins
+            .and_then(|m| m.first().copied())
+            .map(first)
+            .unwrap_or_default(),
+        stop,
     }
 }
 
@@ -224,15 +176,16 @@ mod tests {
         let now = Utc::now();
         let b = bus([vec![20, 545, 960], vec![]], now);
         assert_eq!(
-            home(&b, 0, now),
-            HomeDir {
+            sign(&b, 0, now),
+            Sign {
                 to: "Finsbury Pk".into(),
                 sub: "then 9, 16 min".into(),
                 sub_warn: false,
-                first: "due".into()
+                first: "due".into(),
+                stop: String::new()
             }
         );
-        assert_eq!(home(&b, 1, now).sub, "no buses due");
+        assert_eq!(sign(&b, 1, now).sub, "no buses due");
     }
 
     #[test]
@@ -240,9 +193,8 @@ mod tests {
         let now = Utc::now();
         let mut b = bus([vec![300], vec![300]], now);
         b.ok_at = Some(now - TimeDelta::minutes(4));
-        let h = home(&b, 0, now);
+        let h = sign(&b, 0, now);
         assert_eq!((h.sub.as_str(), h.sub_warn), ("4 min old", true));
-        assert_eq!(detail(&b, 0, now).sub_warn, "4 min old");
     }
 
     #[test]
@@ -253,13 +205,9 @@ mod tests {
         assert_eq!(b.choose(0), (1, vec![0]));
         b.arrivals[0].as_mut().unwrap().stop = 1;
         b.arrivals[0].as_mut().unwrap().skipped = vec![0];
-        let d = detail(&b, 0, now);
-        assert_eq!(
-            (d.first.as_str(), d.later.clone()),
-            ("3", vec!["8".to_owned(), "13".to_owned()])
-        );
-        assert_eq!(d.sub, "Westbourne Rd (W) · ");
-        assert!(d.sub_warn.starts_with("Ellington St (X) closed to "));
+        let s = sign(&b, 0, now);
+        assert_eq!((s.first.as_str(), s.sub.as_str()), ("3", "then 8, 13 min"));
+        assert_eq!(s.stop, "Westbourne Rd (W)");
     }
 
     #[test]

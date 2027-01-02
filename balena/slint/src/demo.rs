@@ -26,6 +26,7 @@ fn line(id: &str, name: &str, severity: i32, text: &str) -> Line {
 fn train(line: &str, platform: &str, dest: &str, station: &str, secs: i64) -> Arrival {
     Arrival {
         line_id: line.into(),
+        line_name: line[..1].to_uppercase() + &line[1..],
         platform_name: Some(platform.into()),
         destination_name: Some(dest.into()),
         station_name: Some(station.into()),
