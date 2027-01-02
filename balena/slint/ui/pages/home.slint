@@ -1,7 +1,7 @@
 // Home: clock and weather in the cap, the southbound 153 on an LED board over the
 // Victoria and Piccadilly statuses in their line colours, Taycan battery and the next bin days below. No date, no ring; the clock isn't a hero.
 
-import { Tokens, Cell, BinSign, BusSign, LineStatus, WeatherCap, WarnChip } from "../tokens.slint";
+import { Tokens, Cell, BinSign, BusSign, LineStatus, Slots, WeatherCap, WarnChip } from "../tokens.slint";
 import { Page, Hero, PairRow, PorscheCell, Bindicator, BusBoard, LineBlock, WeatherIcon } from "../cells.slint";
 
 export component HomePage inherits Page {
@@ -12,8 +12,12 @@ export component HomePage inherits Page {
     in property <Cell> taycan;
     in property <BinSign> bins;
     in property <WarnChip> chip;
-    /// The chip opens the Warnings page.
-    callback chip-tapped();
+    /// Where each page sits in the strip, for the taps below.
+    in property <Slots> slots;
+    /// A tap on something that has its own page: the strip slot to open, or -1 if
+    /// that page isn't shown.
+    callback open(slot: int);
+
     // Cap: a small clock, a divider, then the weather glance.
     HorizontalLayout {
         x: 110px;
@@ -54,20 +58,53 @@ export component HomePage inherits Page {
         }
     }
 
+    // The whole cap opens Weather: the temperature alone is a small target.
+    TouchArea {
+        x: 110px;
+        y: 76px;
+        width: 260px;
+        height: 52px;
+        clicked => { root.open(slots.weather); }
+    }
+
     Hero {
         VerticalLayout {
             spacing: 6px;
-            BusBoard { sign: bus; }
+            BusBoard {
+                sign: bus;
+                TouchArea {
+                    clicked => { root.open(slots.travel); }
+                }
+            }
             HorizontalLayout {
                 spacing: 4px;
-                for l in tube : LineBlock { width: 174px; line: l; }
+                for l in tube : LineBlock {
+                    width: 174px;
+                    line: l;
+                    TouchArea {
+                        // Travel has the line statuses too, if KIOSK_PAGES leaves out Tube.
+                        clicked => { root.open(slots.tube >= 0 ? slots.tube : slots.travel); }
+                    }
+                }
             }
         }
     }
 
     PairRow {
-        PorscheCell { cell: taycan; }
-        if bins.rubbish.when != "" || bins.recycling.when != "" : Bindicator { sign: bins; }
+        PorscheCell {
+            cell: taycan;
+            TouchArea {
+                clicked => { root.open(slots.garage); }
+            }
+        }
+        if bins.rubbish.when != "" || bins.recycling.when != "" : Rectangle {
+            width: 140px;
+            height: 84px;
+            Bindicator { sign: bins; }
+            TouchArea {
+                clicked => { root.open(slots.bindicator); }
+            }
+        }
     }
 
     // The warning chip in the caption, while there are issues: solid for needs
@@ -79,7 +116,7 @@ export component HomePage inherits Page {
         alignment: center;
         TouchArea {
             max-width: 300px;
-            clicked => { root.chip-tapped(); }
+            clicked => { root.open(slots.warnings); }
             Rectangle {
                 border-radius: 16px;
                 background: chip.needs-you ? Tokens.bad-bg : transparent;

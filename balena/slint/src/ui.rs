@@ -272,11 +272,15 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
+    use slint::platform::PointerEventButton;
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
-    use slint::{ComponentHandle, PlatformError};
+    use slint::{ComponentHandle, LogicalPosition, PlatformError};
 
     use super::Kiosk;
+    use crate::config::{Config, Page};
+    use crate::demo;
+    use crate::view::view;
 
     struct Headless(Rc<MinimalSoftwareWindow>);
 
@@ -315,5 +319,91 @@ mod tests {
         // Other keys do nothing, and don't count as a touch.
         assert_eq!(click(Key::Return), 1);
         assert_eq!(touches.get(), 5);
+    }
+
+    /// Demo data on Home, with these pages in the strip.
+    fn home(pages: &[Page]) -> Kiosk {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        window.set_size(slint::PhysicalSize::new(480, 480));
+        slint::platform::set_platform(Box::new(Headless(window))).unwrap();
+        let ui = Kiosk::new().unwrap();
+        let now = chrono::Utc::now();
+        let config = Config::from_vars(|_| None);
+        super::apply(&ui, &view(&demo::readings(now), &config, now), pages);
+        ui.show().unwrap();
+        ui
+    }
+
+    /// Touches the screen at the first point, moves through the rest and lets go,
+    /// then says which page that left.
+    fn touch(ui: &Kiosk, path: &[(f32, f32)]) -> i32 {
+        let button = PointerEventButton::Left;
+        let at = |&(x, y): &(f32, f32)| LogicalPosition::new(x, y);
+        let (first, last) = (at(&path[0]), at(&path[path.len() - 1]));
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: first,
+            button,
+        });
+        for position in path[1..].iter().map(at) {
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+        }
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: last,
+            button,
+        });
+        window.dispatch_event(WindowEvent::PointerExited);
+        ui.get_page()
+    }
+
+    const BUS: (f32, f32) = (240.0, 170.0);
+    const TUBE: [(f32, f32); 2] = [(150.0, 255.0), (330.0, 255.0)];
+    const TAYCAN: (f32, f32) = (166.0, 344.0);
+
+    #[test]
+    fn a_tap_on_home_opens_its_page() {
+        let ui = home(&Page::ALL);
+        let touches = Rc::new(Cell::new(0));
+        let count = touches.clone();
+        ui.on_touched(move || count.set(count.get() + 1));
+        let slots = ui.get_slots();
+        for (at, page) in [
+            ((180.0, 102.0), slots.weather),
+            ((290.0, 102.0), slots.weather),
+            (BUS, slots.travel),
+            (TUBE[0], slots.tube),
+            (TUBE[1], slots.tube),
+            (TAYCAN, slots.garage),
+            ((314.0, 322.0), slots.bindicator),
+            ((314.0, 366.0), slots.bindicator),
+            ((240.0, 408.0), slots.warnings),
+        ] {
+            assert!(page > 0);
+            touches.set(0);
+            assert_eq!(touch(&ui, &[at]), page, "tap at {at:?}");
+            assert_eq!(touches.get(), 1);
+            ui.invoke_go(0);
+        }
+    }
+
+    #[test]
+    fn a_swipe_over_a_tile_does_not_open_it() {
+        let ui = home(&Page::ALL);
+        let (x, y) = TAYCAN;
+        // Far enough to turn one page, not to Garage.
+        let swipe = [(x, y), (x - 40.0, y), (x - 90.0, y), (x - 140.0, y)];
+        assert_eq!(touch(&ui, &swipe), 1);
+        ui.invoke_go(0);
+        // Right from the first page: nowhere to go.
+        let swipe = [(x, y), (x + 40.0, y), (x + 60.0, y)];
+        assert_eq!(touch(&ui, &swipe), 0);
+    }
+
+    #[test]
+    fn a_tap_stays_on_home_if_the_page_is_not_shown() {
+        let ui = home(&[Page::Home, Page::Travel]);
+        assert_eq!(touch(&ui, &[TAYCAN]), 0);
+        // Travel has the tube lines as well.
+        assert_eq!(touch(&ui, &[TUBE[0]]), 1);
     }
 }
