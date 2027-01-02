@@ -1,9 +1,9 @@
 // Garage: the Taycan's battery on the bezel ring (300°, gap at the bottom), the
 // big percentage beside the car's picture, range and charging, and the free
-// chargers cell.
+// chargers cell, all in the Porsche look.
 
 import { Tokens, Cell, TaycanHero } from "../tokens.slint";
-import { Page, Cap, Hero, PairRow, PairCell, Message } from "../cells.slint";
+import { Page, Hero, PairRow, PorscheCell, PorscheText, PorscheValue } from "../cells.slint";
 
 component Arc inherits Path {
     in property <color> colour;
@@ -17,31 +17,6 @@ component Arc inherits Path {
     fill: transparent;
 }
 
-component Percent inherits HorizontalLayout {
-    in property <string> pct;
-    in property <bool> low;
-    in property <length> size;
-    in property <length> unit-size;
-    alignment: center;
-    spacing: 2px;
-    Text {
-        text: pct;
-        color: low ? Tokens.warn : Tokens.fg;
-        font-size: size;
-        font-weight: 700;
-        vertical-alignment: bottom;
-    }
-    VerticalLayout {
-        alignment: end;
-        padding-bottom: size * 0.14;
-        Text {
-            text: "%";
-            color: Tokens.muted;
-            font-size: unit-size;
-        }
-    }
-}
-
 export component GaragePage inherits Page {
     /// SVG path data for the ring's track and fill ("" for no reading).
     in property <string> ring-track;
@@ -50,15 +25,33 @@ export component GaragePage inherits Page {
     in property <TaycanHero> taycan;
     in property <Cell> chargers;
 
-    Arc { commands: ring-track; colour: Tokens.cell-bg; }
-    if ring-fill != "" : Arc { commands: ring-fill; colour: ring-low ? Tokens.warn : Tokens.ok; }
+    Arc { commands: ring-track; colour: Tokens.porsche-surface; }
+    if ring-fill != "" : Arc { commands: ring-fill; colour: ring-low ? Tokens.porsche-warning : Tokens.porsche-success; }
 
-    Cap { title: "TAYCAN"; }
+    PorscheText {
+        x: 110px;
+        y: 76px;
+        width: 260px;
+        height: 52px;
+        text: "Taycan";
+        color: Tokens.porsche-primary;
+        font-size: 28px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
     Hero {
-        if taycan.msg != "" : Message { text: taycan.msg; }
+        if taycan.msg != "" : PorscheText {
+            text: taycan.msg;
+            color: Tokens.porsche-contrast-high;
+            font-size: Tokens.body-size;
+            font-weight: 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
         if taycan.msg == "" : VerticalLayout {
             alignment: center;
-            spacing: 4px;
+            spacing: 2px;
             if taycan.has-picture : HorizontalLayout {
                 alignment: center;
                 spacing: 12px;
@@ -68,20 +61,34 @@ export component GaragePage inherits Page {
                     height: 99px;
                     image-fit: contain;
                 }
-                Percent { pct: taycan.pct; low: taycan.low; size: 80px; unit-size: 32px; }
+                PorscheValue {
+                    value: taycan.pct;
+                    unit: "%";
+                    colour: Tokens.porsche-tone(taycan.low ? 2 : 0);
+                    size: 76px;
+                    unit-size: 36px;
+                }
             }
-            if !taycan.has-picture : Percent { pct: taycan.pct; low: taycan.low; size: 96px; unit-size: 40px; }
-            for line in taycan.lines : Text {
+            if !taycan.has-picture : PorscheValue {
+                alignment: center;
+                value: taycan.pct;
+                unit: "%";
+                colour: Tokens.porsche-tone(taycan.low ? 2 : 0);
+                size: 104px;
+                unit-size: 48px;
+            }
+            for line in taycan.lines : PorscheText {
+                height: 30px;
+                vertical-alignment: center;
                 text: line.text;
-                color: line.tone == 0 ? Tokens.secondary : Tokens.tone-color(line.tone);
+                color: Tokens.porsche-tone(line.tone);
                 font-size: line.small ? Tokens.small-size : Tokens.body-size;
-                font-weight: line.tone == 1 ? 700 : 400;
+                font-weight: line.tone == 1 ? 600 : 400;
                 horizontal-alignment: center;
-                overflow: elide;
             }
         }
     }
     PairRow {
-        PairCell { cell: chargers; }
+        PorscheCell { cell: chargers; }
     }
 }

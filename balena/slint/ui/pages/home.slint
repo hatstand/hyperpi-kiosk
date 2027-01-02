@@ -2,7 +2,7 @@
 // Victoria and Piccadilly statuses in their line colours, Taycan battery below. No date, no ring; the clock isn't a hero.
 
 import { Tokens, Cell, BusSign, LineStatus, WeatherCap, WarnChip } from "../tokens.slint";
-import { Page, Hero, PairRow, PairCell, BusBoard, LineBlock, WeatherIcon } from "../cells.slint";
+import { Page, Hero, PairRow, PorscheCell, BusBoard, LineBlock, WeatherIcon } from "../cells.slint";
 
 export component HomePage inherits Page {
     in property <string> clock;
@@ -65,7 +65,7 @@ export component HomePage inherits Page {
     }
 
     PairRow {
-        PairCell { cell: taycan; }
+        PorscheCell { cell: taycan; }
     }
 
     // The warning chip in the caption, while there are issues: solid for needs

@@ -103,6 +103,75 @@ export component PairCell inherits Rectangle {
     }
 }
 
+/// Text in the Porsche look.
+export component PorscheText inherits Text {
+    font-family: Tokens.porsche-font;
+    font-weight: 600;
+    overflow: elide;
+}
+
+/// A number with its unit on the baseline, in the Porsche look.
+export component PorscheValue inherits HorizontalLayout {
+    in property <string> value;
+    in property <string> unit;
+    in property <color> colour: Tokens.porsche-primary;
+    in property <length> size;
+    in property <length> unit-size;
+    spacing: 4px;
+    height: size;
+    // Saira's capitals sit in the middle of its line, 0.69 of the size tall.
+    PorscheText {
+        height: size;
+        text: value;
+        color: colour;
+        font-size: size;
+        vertical-alignment: center;
+    }
+    if unit != "" : VerticalLayout {
+        padding-top: (size - unit-size) * 0.69;
+        PorscheText {
+            height: unit-size;
+            text: unit;
+            color: Tokens.porsche-contrast-high;
+            font-size: unit-size;
+            font-weight: 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// The pair cell in the Porsche look, for the Taycan and its chargers.
+export component PorscheCell inherits Rectangle {
+    in property <Cell> cell;
+    width: 140px;
+    height: 84px;
+    background: Tokens.porsche-surface;
+    border-radius: Tokens.cell-radius;
+    PorscheText {
+        x: 14px;
+        y: 7px;
+        width: parent.width - 28px;
+        height: 26px;
+        text: cell.label;
+        color: cell.label-tone == 0 ? Tokens.porsche-contrast-high : Tokens.porsche-tone(cell.label-tone);
+        font-size: Tokens.small-size;
+        font-weight: cell.label-tone == 0 ? 400 : 600;
+        vertical-alignment: center;
+    }
+    PorscheValue {
+        x: 14px;
+        y: 38px;
+        width: parent.width - 28px;
+        alignment: start;
+        value: cell.value;
+        unit: cell.unit;
+        colour: Tokens.porsche-tone(cell.tone);
+        // Words ("Offline") need more room than numbers.
+        size: cell.unit == "" ? 28px : 38px;
+        unit-size: 22px;
+    }
+}
+
 /// Two pair cells, or one centred, at (96,302).
 export component PairRow inherits HorizontalLayout {
     x: 0;
