@@ -170,9 +170,12 @@ export component Kiosk inherits Window {
                 taycan: root.home-taycan;
                 bins: root.home-bins;
                 chip: root.home-chip;
-                chip-tapped => {
+                slots: root.slots;
+                open(slot) => {
                     root.touched();
-                    root.go(root.slots.warnings);
+                    if slot >= 0 {
+                        root.go(slot);
+                    }
                 }
             }
             if root.slots.travel >= 0 : TravelPage {

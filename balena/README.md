@@ -83,7 +83,9 @@ cd balena
 balena push <org>/<fleet> --source .
 ```
 
-The dashboard's pages swipe left and right; the dots at the bottom also take a tap. The
+The dashboard's pages swipe left and right; the dots at the bottom also take a tap.
+On Home, tapping something opens its page: the clock and weather open Weather, the 153
+opens Travel, the tube lines open Tube, the Taycan opens Garage and the bins open Bins. The
 ring round the screen ([`../firmware/ring`](../firmware/ring)) turns them too, as do the
 Left and Right keys of any USB keyboard. `KIOSK_PAGES` picks which pages to show, as a
 comma-separated list from `home,travel,tube,garage,weather,heating,energy,bindicator` (default all;
