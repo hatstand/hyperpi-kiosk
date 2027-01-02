@@ -1,5 +1,6 @@
-//! The Bindicator: which bins go out next, and when. Lit from the day before until
-//! noon on the day, while there's something to do.
+//! The Bindicator: when the rubbish and the recycling next go out, each on its own
+//! row. A row is lit from the day before until noon on the day, while there's
+//! something to do.
 
 use chrono::{DateTime, Local, TimeDelta, Timelike};
 
@@ -9,32 +10,49 @@ use crate::sources::sidecar::Bindicator;
 const COLLECTED_BY_HOUR: u32 = 12;
 
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct Bins {
-    /// "Bins", or the kind when only one is collected ("Recycling").
-    pub label: String,
-    /// "Fri", "Tonight" or "Today"; "" hides the cell.
+pub struct Row {
+    /// "Fri", "Tonight" or "Today"; "" hides the row.
     pub when: String,
     /// Time to put them out.
     pub lit: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Bins {
+    pub rubbish: Row,
+    /// Food and garden waste too: the council recycles them.
+    pub recycling: Row,
+}
+
+fn is_recycling(kind: &str) -> bool {
+    matches!(kind, "Recycling" | "Food" | "Garden")
+}
+
 /// `b` is the last good reading. Nothing shows before one, or when it has run out.
 pub fn bins(b: Option<&Bindicator>, now: DateTime<Local>) -> Bins {
+    let row = |recycling| b.map_or_else(Row::default, |b| next(b, recycling, now));
+    Bins {
+        rubbish: row(false),
+        recycling: row(true),
+    }
+}
+
+fn next(b: &Bindicator, recycling: bool, now: DateTime<Local>) -> Row {
     let today = now.date_naive();
     let from = if now.hour() < COLLECTED_BY_HOUR {
         today
     } else {
         today + TimeDelta::days(1)
     };
-    let Some(next) = b.and_then(|b| b.collections.iter().find(|c| c.date >= from)) else {
-        return Bins::default();
+    let Some(next) = b
+        .collections
+        .iter()
+        .find(|c| c.date >= from && c.kinds.iter().any(|k| is_recycling(k) == recycling))
+    else {
+        return Row::default();
     };
     let days = (next.date - today).num_days();
-    Bins {
-        label: match next.kinds.as_slice() {
-            [only] => only.clone(),
-            _ => "Bins".into(),
-        },
+    Row {
         when: match days {
             0 => "Today".into(),
             1 => "Tonight".into(),
@@ -53,32 +71,41 @@ mod tests {
 
     use crate::sources::sidecar::BinCollection;
 
-    fn show(day: u32, hour: u32) -> (String, String, bool) {
+    fn show(day: u32, hour: u32) -> [(String, bool); 2] {
         let on = |day, kinds: &[&str]| BinCollection {
             date: NaiveDate::from_ymd_opt(2027, 1, day).unwrap(),
             kinds: kinds.iter().map(|k| (*k).into()).collect(),
         };
         let b = Bindicator {
-            collections: vec![on(8, &["Food", "Rubbish"]), on(14, &["Recycling"])],
+            collections: vec![
+                on(7, &["Food"]),
+                on(8, &["Rubbish"]),
+                on(14, &["Recycling", "Rubbish"]),
+            ],
         };
         let now = Local.with_ymd_and_hms(2027, 1, day, hour, 0, 0).unwrap();
         let b = bins(Some(&b), now);
-        (b.label, b.when, b.lit)
+        [b.rubbish, b.recycling].map(|r| (r.when, r.lit))
     }
 
     #[test]
-    fn counts_down_to_the_collection() {
-        let is = |label: &str, when: &str, lit| (label.to_owned(), when.to_owned(), lit);
-        assert_eq!(show(1, 9), is("Bins", "8 Jan", false));
-        assert_eq!(show(2, 9), is("Bins", "Fri", false));
-        assert_eq!(show(7, 0), is("Bins", "Tonight", true));
-        assert_eq!(show(8, 11), is("Bins", "Today", true));
-        assert_eq!(show(8, 12), is("Recycling", "Thu", false));
+    fn each_row_counts_down_to_its_own_collection() {
+        let is = |rubbish: (&str, bool), recycling: (&str, bool)| {
+            [rubbish, recycling].map(|(when, lit)| (when.to_owned(), lit))
+        };
+        assert_eq!(show(1, 9), is(("8 Jan", false), ("Thu", false)));
+        assert_eq!(show(6, 0), is(("Fri", false), ("Tonight", true)));
+        assert_eq!(show(7, 11), is(("Tonight", true), ("Today", true)));
+        assert_eq!(show(7, 12), is(("Tonight", true), ("14 Jan", false)));
+        assert_eq!(show(8, 12), is(("Thu", false), ("Thu", false)));
     }
 
     #[test]
     fn hides_without_dates() {
         assert_eq!(bins(None, Local::now()), Bins::default());
-        assert_eq!(show(20, 9).1, "");
+        assert_eq!(
+            show(20, 9),
+            [(String::new(), false), (String::new(), false)]
+        );
     }
 }

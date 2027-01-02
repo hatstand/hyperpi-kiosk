@@ -1,6 +1,6 @@
 // Shared pieces: the page box, cap title, cells, route badge, line bar, weather icon.
 
-import { Tokens, Cell, BinSign, BusSign, LineStatus } from "tokens.slint";
+import { Tokens, Cell, BinRow, BinSign, BusSign, LineStatus } from "tokens.slint";
 
 /// One 480x480 page; zones sit at the design system's positions inside it.
 export component Page inherits Rectangle {
@@ -172,38 +172,6 @@ export component PorscheCell inherits Rectangle {
     }
 }
 
-/// The next bin collection in a pair cell, which turns solid and light when it's
-/// time to put them out. Not amber: that's for warnings.
-export component Bindicator inherits Rectangle {
-    in property <BinSign> sign;
-    width: 140px;
-    height: 84px;
-    background: sign.lit ? Tokens.fg : Tokens.cell-bg;
-    border-radius: Tokens.cell-radius;
-    Text {
-        x: 12px;
-        y: 8px;
-        width: parent.width - 24px;
-        text: sign.label;
-        color: sign.lit ? Tokens.cell-bg : Tokens.muted;
-        font-size: Tokens.small-size;
-        overflow: elide;
-    }
-    Text {
-        x: 12px;
-        y: 34px;
-        width: parent.width - 24px;
-        height: 44px;
-        text: sign.when;
-        color: sign.lit ? Tokens.cell-bg : Tokens.fg;
-        // "Tonight" and "14 Jan" need more room than "Fri".
-        font-size: sign.when.character-count > 3 ? 26px : Tokens.value-size;
-        font-weight: 700;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-}
-
 /// Two pair cells, or one centred, at (96,302).
 export component PairRow inherits HorizontalLayout {
     x: 0;
@@ -348,4 +316,56 @@ export component Message inherits Text {
     horizontal-alignment: center;
     vertical-alignment: center;
     wrap: word-wrap;
+}
+
+/// One sort of bin and its day, half a pair cell tall.
+component BinLine inherits Rectangle {
+    in property <BinRow> bin;
+    in property <string> icon;
+    /// The icon's colour, and the whole row's when it's time to put them out.
+    in property <color> colour;
+    height: 40px;
+    background: bin.lit ? colour : Tokens.cell-bg;
+    border-radius: Tokens.cell-radius;
+    WeatherIcon {
+        x: 6px;
+        y: 6px;
+        size: 28px;
+        stroke-px: 2px;
+        icon: root.icon;
+        colour: bin.lit ? Tokens.cell-bg : root.colour;
+    }
+    Text {
+        x: 38px;
+        width: parent.width - 42px;
+        height: parent.height;
+        text: bin.when;
+        color: bin.lit ? Tokens.cell-bg : Tokens.fg;
+        // "Tonight" and "14 Jan" need more room than "Fri".
+        font-size: bin.when.character-count > 3 ? 22px : 28px;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+/// When the rubbish (white bin) and the recycling (green arrows) next go out, in a
+/// pair cell's space. Not amber when lit: that's for warnings.
+export component Bindicator inherits VerticalLayout {
+    in property <BinSign> sign;
+    width: 140px;
+    height: 84px;
+    spacing: 4px;
+    alignment: center;
+    if sign.rubbish.when != "" : BinLine {
+        bin: sign.rubbish;
+        icon: "M4 7H20 M9 7V4H15V7 M6 7L7 20H17L18 7 M10 11V16 M14 11V16";
+        colour: Tokens.fg;
+    }
+    if sign.recycling.when != "" : BinLine {
+        bin: sign.recycling;
+        // Lucide's "recycle" (ISC).
+        icon: "M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5 M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12 M14 16l-3 3 3 3 M8.293 13.596L7.196 9.5 3.1 10.598 M9.344 5.811l1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843 M13.378 9.633l4.096 1.098 1.097-4.096";
+        colour: Tokens.ok;
+    }
 }

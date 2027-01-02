@@ -89,10 +89,13 @@ pub fn apply(ui: &Kiosk, v: &View, pages: &[Page]) {
     ui.set_home_bus(bus_sign(&v.home.bus));
     ui.set_home_tube(list(v.home.tube.iter().map(line_status).collect()));
     ui.set_home_taycan(cell(&v.home.taycan));
+    let bin_row = |r: &view::bindicator::Row| BinRow {
+        when: s(&r.when),
+        lit: r.lit,
+    };
     ui.set_home_bins(BinSign {
-        label: s(&v.home.bins.label),
-        when: s(&v.home.bins.when),
-        lit: v.home.bins.lit,
+        rubbish: bin_row(&v.home.bins.rubbish),
+        recycling: bin_row(&v.home.bins.recycling),
     });
 
     ui.set_travel_bus_a(bus_sign(&v.travel.bus[0]));

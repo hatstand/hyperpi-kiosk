@@ -241,9 +241,10 @@ repo:
 | `BINDICATOR_POSTCODE` | The home's postcode |
 | `BINDICATOR_UPRN` | Its Unique Property Reference Number: look the address up at <https://www.islington.gov.uk/your-area> and copy `Uprn=` from the result's web address |
 
-Home shows the next collection beside the Taycan: "Bins" and a weekday, or the kind
-("Recycling") when only one is collected. From the day before, the cell turns solid and says
-"Tonight", then "Today" until noon. It's hidden until the variables are set.
+Home shows both beside the Taycan, each with its next day: rubbish (a white bin) over
+recycling (green arrows, which also covers food and garden waste). From the day before, a row
+turns solid and says "Tonight", then "Today" until noon. A row with no collections is hidden,
+as is the whole tile until the variables are set.
 
 The Warnings page says when the council lists no collections for the address (needs you), when
 part of a page isn't understood (such as a fortnightly collection, which doesn't say which
