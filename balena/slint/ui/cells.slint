@@ -318,6 +318,22 @@ export component Message inherits Text {
     wrap: word-wrap;
 }
 
+/// A stroke icon for each kind of bin; the bin itself for any other kind.
+export global BinIcons {
+    // Lucide's "recycle", "apple" and "leaf" (ISC).
+    out property <string> recycle: "M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5 M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12 M14 16l-3 3 3 3 M8.293 13.596L7.196 9.5 3.1 10.598 M9.344 5.811l1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843 M13.378 9.633l4.096 1.098 1.097-4.096";
+    out property <string> apple: "M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z M10 2c1 .5 2 2 2 5";
+    out property <string> leaf: "M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12";
+    out property <string> bin: "M4 7H20 M9 7V4H15V7 M6 7L7 20H17L18 7 M10 11V16 M14 11V16";
+
+    public pure function path(kind: string) -> string {
+        if kind == "Recycling" { return recycle; }
+        if kind == "Food" { return apple; }
+        if kind == "Garden" { return leaf; }
+        return bin;
+    }
+}
+
 /// One sort of bin and its day, half a pair cell tall.
 component BinLine inherits Rectangle {
     in property <BinRow> bin;
@@ -359,13 +375,12 @@ export component Bindicator inherits VerticalLayout {
     alignment: center;
     if sign.rubbish.when != "" : BinLine {
         bin: sign.rubbish;
-        icon: "M4 7H20 M9 7V4H15V7 M6 7L7 20H17L18 7 M10 11V16 M14 11V16";
+        icon: BinIcons.path("Rubbish");
         colour: Tokens.fg;
     }
     if sign.recycling.when != "" : BinLine {
         bin: sign.recycling;
-        // Lucide's "recycle" (ISC).
-        icon: "M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5 M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12 M14 16l-3 3 3 3 M8.293 13.596L7.196 9.5 3.1 10.598 M9.344 5.811l1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843 M13.378 9.633l4.096 1.098 1.097-4.096";
+        icon: BinIcons.path("Recycling");
         colour: Tokens.ok;
     }
 }

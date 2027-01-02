@@ -106,7 +106,15 @@ export struct BinRow {
     lit: bool,
 }
 
-/// The Bindicator's two rows.
+/// One kind on the Bins page: "Rubbish", "Fri 8 Jan" and "usually Thu".
+export struct BinKind {
+    name: string,
+    when: string,
+    sub: string,
+    lit: bool,
+}
+
+/// The Bindicator's two rows on Home.
 export struct BinSign {
     rubbish: BinRow,
     recycling: BinRow,
@@ -153,6 +161,7 @@ export struct Slots {
     weather: int,
     heating: int,
     energy: int,
+    bindicator: int,
     warnings: int,
 }
 

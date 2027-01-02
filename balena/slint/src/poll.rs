@@ -10,6 +10,7 @@ use chrono::Utc;
 use crate::config::{Config, Page};
 use crate::health::{Health, Issue, Severity, Source};
 use crate::sources::Sources;
+use crate::sources::sidecar::Bindicator;
 use crate::sources::weather::{LONDON, PlaceProblem};
 use crate::view::{self, Readings, View, bus, tube};
 
@@ -82,7 +83,7 @@ impl Tasks {
             departures: Task::new(any(&[Page::Tube])),
             weather: Task::new(any(&[Page::Home, Page::Weather])),
             porsche: Task::new(any(&[Page::Home, Page::Garage])),
-            bindicator: Task::new(any(&[Page::Home])),
+            bindicator: Task::new(any(&[Page::Home, Page::Bindicator])),
             chargers: Task::new(any(&[Page::Garage]) && c.ev_sites.is_some()),
             home_assistant: Task::new(any(&[Page::Energy, Page::Heating])),
             health: Task::new(c.shows(Page::Warnings)),
@@ -168,15 +169,24 @@ pub fn run(config: &Config, show: impl Fn(View) -> bool) {
             tasks.porsche.again(t, PORSCHE_EVERY);
         }
         if tasks.bindicator.ready(t) {
-            match sources.bindicator() {
-                // Nothing yet, or no longer: the Warnings page says why.
-                Ok(b) if b.collections.is_empty() => {}
-                Ok(b) => r.bindicator = Some(b),
-                // Not set up; the cell stays hidden.
-                Err(e) if e == "HTTP 404" => {}
-                Err(e) => log(&format!("bindicator: {e}")),
+            let b = sources.bindicator().unwrap_or_else(|e| {
+                // The sidecar has no such provider until the address is set.
+                let status = if e == "HTTP 404" {
+                    "not_set_up"
+                } else {
+                    log(&format!("bindicator: {e}"));
+                    "offline"
+                };
+                Bindicator {
+                    status: status.into(),
+                    ..Bindicator::default()
+                }
+            });
+            let has_dates = |b: &Bindicator| !b.collections.is_empty();
+            if has_dates(&b) || !r.bindicator.as_ref().is_some_and(has_dates) {
+                r.bindicator = Some(b);
             }
-            let wait = if r.bindicator.is_some() {
+            let wait = if r.bindicator.as_ref().is_some_and(has_dates) {
                 BINDICATOR_EVERY
             } else {
                 BINDICATOR_RETRY

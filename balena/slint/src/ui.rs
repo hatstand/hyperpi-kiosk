@@ -72,6 +72,7 @@ pub fn slots(pages: &[Page], has_issues: bool) -> (Slots, i32) {
         weather: at(Page::Weather),
         heating: at(Page::Heating),
         energy: at(Page::Energy),
+        bindicator: at(Page::Bindicator),
         warnings: at(Page::Warnings),
     };
     (slots, shown.len() as i32)
@@ -196,6 +197,20 @@ pub fn apply(ui: &Kiosk, v: &View, pages: &[Page]) {
     ui.set_energy_power(cell(&v.energy.power));
     ui.set_energy_today(cell(&v.energy.today));
     ui.set_energy_cost(cell(&v.energy.cost));
+
+    ui.set_bindicator_rows(list(
+        v.bindicator
+            .rows
+            .iter()
+            .map(|k| BinKind {
+                name: s(&k.name),
+                when: s(&k.when),
+                sub: s(&k.sub),
+                lit: k.lit,
+            })
+            .collect(),
+    ));
+    ui.set_bindicator_msg(s(&v.bindicator.msg));
 }
 
 fn apply_warnings(ui: &Kiosk, w: &view::warnings::Warnings, pages: &[Page]) {

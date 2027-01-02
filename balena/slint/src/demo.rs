@@ -172,12 +172,24 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
         })),
         // The evening before a collection, when its row is lit.
         bindicator: Some(Bindicator {
-            collections: [(1, "Recycling"), (3, "Rubbish")]
-                .map(|(days, kind)| BinCollection {
-                    date: (now.with_timezone(&Local) + TimeDelta::days(days)).date_naive(),
-                    kinds: vec![kind.into()],
-                })
-                .to_vec(),
+            status: "ok".into(),
+            collections: [
+                (1, "Recycling", 0),
+                (3, "Food", 1),
+                (3, "Rubbish", 1),
+                (5, "Garden", 0),
+                (8, "Recycling", 0),
+                (12, "Garden", 0),
+            ]
+            .map(|(days, kind, moved)| {
+                let date = now.with_timezone(&Local).date_naive() + TimeDelta::days(days);
+                BinCollection {
+                    date,
+                    kind: kind.into(),
+                    usual: date - TimeDelta::days(moved),
+                }
+            })
+            .to_vec(),
         }),
         picture: None,
         chargers: Chargers {

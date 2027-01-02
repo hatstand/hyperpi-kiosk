@@ -32,6 +32,7 @@ impl Sources {
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Bindicator {
+    pub status: String,
     /// Soonest first, from yesterday.
     pub collections: Vec<BinCollection>,
 }
@@ -40,7 +41,9 @@ pub struct Bindicator {
 pub struct BinCollection {
     pub date: NaiveDate,
     /// "Rubbish", "Recycling", "Food", "Garden".
-    pub kinds: Vec<String>,
+    pub kind: String,
+    /// The date a holiday moved it from, or the same date.
+    pub usual: NaiveDate,
 }
 
 /// /porsche (data/src/porsche.rs).

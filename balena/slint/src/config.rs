@@ -15,12 +15,13 @@ pub enum Page {
     Weather,
     Heating,
     Energy,
+    Bindicator,
     /// Only in the strip while some source has an issue.
     Warnings,
 }
 
 impl Page {
-    pub const ALL: [Page; 8] = [
+    pub const ALL: [Page; 9] = [
         Page::Home,
         Page::Travel,
         Page::Tube,
@@ -28,6 +29,7 @@ impl Page {
         Page::Weather,
         Page::Heating,
         Page::Energy,
+        Page::Bindicator,
         Page::Warnings,
     ];
 
@@ -40,6 +42,7 @@ impl Page {
             Page::Weather => "weather",
             Page::Heating => "heating",
             Page::Energy => "energy",
+            Page::Bindicator => "bindicator",
             Page::Warnings => "warnings",
         }
     }

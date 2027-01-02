@@ -17,12 +17,12 @@
 //!                       balena/README.md for how to find it.
 //! ```
 //!
-//! State on /bindicator: `{"collections": [{"date", "kinds"}]}`, soonest
+//! State on /bindicator: `{"collections": [{"date", "kind", "usual"}]}`, soonest
 //! first, from yesterday (the page knows the local date, this doesn't) to four
-//! weeks ahead. `kinds` are short names ("Rubbish", "Recycling", "Food",
-//! "Garden").
+//! weeks ahead. `kind` is a short name ("Rubbish", "Recycling", "Food", "Garden");
+//! `usual` is the date a holiday moved it from, or the same date.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -255,17 +255,19 @@ fn parse_shifts(html: &str, today: NaiveDate) -> (Shifts, Vec<String>) {
 
 // --- Dates ----------------------------------------------------------------------
 
+/// One kind's collection on `date`, moved from `usual` if they differ.
 #[derive(Debug, PartialEq, Eq)]
 struct Collection {
     date: NaiveDate,
-    kinds: BTreeSet<String>,
+    kind: String,
+    usual: NaiveDate,
 }
 
 /// Every collection from yesterday to four weeks ahead, soonest first.
 fn collections(s: &Schedule, today: NaiveDate) -> Vec<Collection> {
     let first = today - TimeDelta::days(1);
     let last = today + TimeDelta::days(DAYS_AHEAD);
-    let mut by_date: BTreeMap<NaiveDate, Collection> = BTreeMap::new();
+    let mut found: BTreeMap<(NaiveDate, &str), NaiveDate> = BTreeMap::new();
     // Start early enough to catch usual days that moved past `first`.
     let start = first - TimeDelta::days(MAX_SHIFT_DAYS);
     for usual in start.iter_days().take_while(|d| *d <= last) {
@@ -274,14 +276,21 @@ fn collections(s: &Schedule, today: NaiveDate) -> Vec<Collection> {
             continue;
         }
         for w in s.weekly.iter().filter(|w| w.day == usual.weekday()) {
-            let c = by_date.entry(date).or_insert_with(|| Collection {
-                date,
-                kinds: BTreeSet::new(),
-            });
-            c.kinds.insert(w.kind.clone());
+            // A moved collection can land on the same kind's usual day, which wins.
+            let slot = found.entry((date, &w.kind)).or_insert(usual);
+            if date == usual {
+                *slot = usual;
+            }
         }
     }
-    by_date.into_values().collect()
+    found
+        .into_iter()
+        .map(|((date, kind), usual)| Collection {
+            date,
+            kind: kind.to_owned(),
+            usual,
+        })
+        .collect()
 }
 
 /// True around Christmas while the council's table for it is missing: collections
@@ -392,7 +401,7 @@ impl Provider for Bindicator {
         }
         let list: Vec<Value> = collections(&self.kept().schedule, today)
             .into_iter()
-            .map(|c| json!({"date": c.date.to_string(), "kinds": c.kinds}))
+            .map(|c| json!({"date": c.date.to_string(), "kind": c.kind, "usual": c.usual.to_string()}))
             .collect();
         let mut state = State::new();
         state.insert("collections".to_owned(), Value::Array(list));
@@ -519,17 +528,20 @@ mod tests {
             shifts,
             unread,
         };
-        let got: Vec<NaiveDate> = collections(&s, today)
+        let got: Vec<(NaiveDate, String, NaiveDate)> = collections(&s, today)
             .into_iter()
-            .take(3)
-            .map(|c| c.date)
+            .take(5)
+            .map(|c| (c.date, c.kind, c.usual))
             .collect();
+        let is = |date, kind: &str, usual| (date, kind.to_owned(), usual);
         assert_eq!(
             got,
             [
-                d(2027, 1, 2), // Thursday 31 December's
-                d(2027, 1, 8),
-                d(2027, 1, 14),
+                is(d(2027, 1, 2), "Food", d(2026, 12, 31)),
+                is(d(2027, 1, 2), "Rubbish", d(2026, 12, 31)),
+                is(d(2027, 1, 8), "Food", d(2027, 1, 7)),
+                is(d(2027, 1, 8), "Rubbish", d(2027, 1, 7)),
+                is(d(2027, 1, 14), "Food", d(2027, 1, 14)),
             ]
         );
     }
