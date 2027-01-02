@@ -7,8 +7,9 @@ keyboard: one click clockwise types **Right**, one click anticlockwise types **L
 - `decoder/`: turns the latches' levels into clicks. Plain Rust, tested on the host.
 - `xiao/`: reads the pins and runs the USB keyboard.
 
-**Status:** it builds, and the decoder is tested against a model of the ring. It hasn't
-run on a XIAO yet, and the kiosk doesn't act on arrow keys yet.
+**Status:** it runs on a XIAO ESP32S3, where grounding D1 and D2 by hand types the right
+keys. It hasn't been tried with the sensors and magnets yet. The kiosk turns a page for
+each key.
 
 ## Wiring
 

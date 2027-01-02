@@ -1,7 +1,7 @@
 // The dashboard: the design system's pages side by side in one strip. Swiping or
 // tapping a dot moves the strip with one x animation; pages that aren't shown sit
 // at slot -1, off the strip. Rust (src/ui.rs) fills in every page's data and the
-// slots; this file lays them out and handles the swipe.
+// slots; this file lays them out and handles the swipe and the ring.
 
 import { Tokens, Cell, BusDir, BusDetail, WeatherCap, WeatherHero, Departure, TaycanHero, ZoneRow, Slots, WarnChip, WarnRow, Warnings } from "tokens.slint";
 import { HomePage } from "pages/home.slint";
@@ -55,7 +55,7 @@ export component Kiosk inherits Window {
     in property <Slots> slots;
     in property <int> count: 1;
     out property <int> page: 0;
-    /// Every touch, so Rust can return to Home after a while without one.
+    /// Every touch or turn of the ring, so Rust can return to Home after a while without one.
     callback touched();
 
     // Swipe tuning from browser/src/index.ts, measured on the Pi: a swipe turns the
@@ -84,6 +84,23 @@ export component Kiosk inherits Window {
         root.dragging = false;
         root.drag = 0px;
         root.page = target;
+    }
+
+    // The ring round the screen is a USB keyboard (firmware/ring): Right for a click
+    // clockwise, Left for one anticlockwise. Like a swipe, it stops at either end.
+    forward-focus: ring;
+    ring := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            let step = event.text == Key.RightArrow ? 1 : event.text == Key.LeftArrow ? -1 : 0;
+            if step == 0 {
+                return reject;
+            }
+            root.touched();
+            root.go(root.page + step);
+            return accept;
+        }
     }
 
     gesture := SwipeGestureHandler {
