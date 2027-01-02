@@ -170,12 +170,14 @@ pub fn readings(now: DateTime<Utc>) -> Readings {
             ],
             ..HomeAssistant::default()
         })),
-        // The evening before a collection, when the cell is lit.
+        // The evening before a collection, when its row is lit.
         bindicator: Some(Bindicator {
-            collections: vec![BinCollection {
-                date: (now.with_timezone(&Local) + TimeDelta::days(1)).date_naive(),
-                kinds: vec!["Food".into(), "Rubbish".into()],
-            }],
+            collections: [(1, "Recycling"), (3, "Rubbish")]
+                .map(|(days, kind)| BinCollection {
+                    date: (now.with_timezone(&Local) + TimeDelta::days(days)).date_naive(),
+                    kinds: vec![kind.into()],
+                })
+                .to_vec(),
         }),
         picture: None,
         chargers: Chargers {

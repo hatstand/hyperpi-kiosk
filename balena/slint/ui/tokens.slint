@@ -99,12 +99,17 @@ export struct BusSign {
     stop: string,
 }
 
-/// The Bindicator: "Bins" over "Fri", or lit with "Tonight" when they go out.
-export struct BinSign {
-    label: string,
-    /// "" hides the cell.
+/// When one sort of bin goes out: "Fri", or lit with "Tonight".
+export struct BinRow {
+    /// "" hides the row.
     when: string,
     lit: bool,
+}
+
+/// The Bindicator's two rows.
+export struct BinSign {
+    rubbish: BinRow,
+    recycling: BinRow,
 }
 
 export struct WeatherCap {
